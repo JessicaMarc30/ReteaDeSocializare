@@ -1,0 +1,8 @@
+1;Jessica;Marc
+2;Luca;Sintamarian
+3;Mara;Merlusca
+4;Maria;Marc
+5;Sebastian;Martin
+6;Mihaela;Mezei
+7;Teo;Argint
+8;Cotoc;Alin
