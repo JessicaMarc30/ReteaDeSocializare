@@ -1,6 +1,7 @@
 import domain.Friendship;
 import domain.User;
 import exceptions.RepositoryException;
+import exceptions.ValidationException;
 import repository.Repository;
 import repository.RepositoryFactory;
 import service.CommunityService;
@@ -9,13 +10,13 @@ import service.UserService;
 import ui.Console;
 import validation.FriendshipValidation;
 import validation.UserValidation;
+import validation.Validation;
 
 import java.util.List;
 
 /** Creates and connects all the components of the application. */
 public class Main {
     private static final String CONFIG_FILE = "src/main/resources/config.properties";
-
     /**
      * Starts the application.
      * @param args not used
@@ -24,7 +25,14 @@ public class Main {
         try {
             // The factory decides which repositories are created (MEMORY, FILE or DATABASE)
             RepositoryFactory factory = new RepositoryFactory(CONFIG_FILE);
-            Repository<Integer, User> userRepository = factory.createUserRepository(new UserValidation());
+
+            Validation<User> maxLengthRule = user -> {
+                if (user.getFirstName().length() > 50 || user.getLastName().length() > 50) {
+                    throw new ValidationException("Names cannot be longer than 50 characters.");
+                }
+            };
+            Repository<Integer, User> userRepository = factory.createUserRepository(new UserValidation().andThen(maxLengthRule));
+
             Repository<Integer, Friendship> friendshipRepository =
                     factory.createFriendshipRepository(new FriendshipValidation());
 
