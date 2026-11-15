@@ -4,6 +4,8 @@ import domain.Entity;
 import exceptions.ValidationException;
 
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Generic repository with CRUD operations.
@@ -25,6 +27,20 @@ public interface Repository<ID, E extends Entity<ID>> {
      * @return all the entities (an empty list if there are none)
      */
     List<E> findAll();
+
+
+    /**
+     * Finds the entities that satisfy the given condition.
+     * @param filter the condition each returned entity must satisfy
+     * @return the entities for which the filter returns true (empty list if none)
+     */
+    default List<E> findAll(Predicate<E> filter){
+        return findAll().stream()                // iau toate entitatile, pornesc prelucrarea
+                .filter(filter)                  // pastrez doar entitatile care trec de filtrul "filter"
+                .collect(Collectors.toList());   // adun rezultatul intr o lista
+    }
+
+
 
     /**
      * Saves a new entity.

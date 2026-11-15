@@ -26,6 +26,7 @@ public class Main {
             // The factory decides which repositories are created (MEMORY, FILE or DATABASE)
             RepositoryFactory factory = new RepositoryFactory(CONFIG_FILE);
 
+            // Lambda rule added to the first validation
             Validation<User> maxLengthRule = user -> {
                 if (user.getFirstName().length() > 50 || user.getLastName().length() > 50) {
                     throw new ValidationException("Names cannot be longer than 50 characters.");
@@ -43,7 +44,11 @@ public class Main {
             FriendshipService friendshipService = new FriendshipService(friendshipRepository, userRepository);
             CommunityService communityService = new CommunityService(userRepository, friendshipRepository);
 
+            System.out.println("TEST 1: " + userRepository.findAll(service.UserCriteria.lastNameStartsWith("M")));
+            System.out.println("TEST 2: " + userRepository.findAll(service.UserCriteria.lastNameStartsWith("M").negate()));
+
             new Console(userService, friendshipService, communityService).run();
+
         } catch (RepositoryException e) {
             System.out.print("Application error: " + e.getMessage() + "\n");
         }
