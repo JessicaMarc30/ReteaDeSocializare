@@ -10,9 +10,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Properties;
+import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * Simple Factory: the only place in the application that knows the concrete repository classes.
@@ -38,35 +37,43 @@ public class RepositoryFactory {
         this.type = readType();
     }
 
+
     /**
      * Creates the user repository for the configured persistence type.
+     * Instead of a switch, each type is mapped to a Supplier (the recipe that creates
+     * the repository); only the recipe of the chosen type is executed, by get().
      * Must be called before {@link #createFriendshipRepository}.
      * @param validator the user validator
      * @return the user repository
      * @throws RepositoryException if a needed config value is missing or the data file cannot be read
      */
     public Repository<Integer, User> createUserRepository(Validation<User> validator) {
-        switch (type) {
-            case MEMORY:
-                userRepository = new InMemoryRepository<>(validator);
-                return userRepository;
-            case FILE:
-                String fileName = getRequired("file.users");
-                UserFileRepository repository = new UserFileRepository(validator, fileName);
-                addWarnings(fileName, repository.getLoadWarnings());
-                userRepository = repository;
-                return userRepository;
-            case DATABASE:
-                userRepository = new UserDbRepository(validator,
-                        getRequired("db.url"), getRequired("db.user"), getRequired("db.password"));
-                return userRepository;
-            default:
-                throw new RepositoryException("Unsupported repository type: " + type);
+        Map<RepositoryType, Supplier<Repository<Integer, User>>> creators = new EnumMap<>(RepositoryType.class);
+
+        creators.put(RepositoryType.MEMORY, () -> new InMemoryRepository<>(validator));
+
+        creators.put(RepositoryType.FILE, () -> {
+            String fileName = getRequired("file.users");
+            UserFileRepository repository = new UserFileRepository(validator, fileName);
+            addWarnings(fileName, repository.getLoadWarnings());
+            return repository;
+        });
+
+        creators.put(RepositoryType.DATABASE, () -> new UserDbRepository(validator,
+                getRequired("db.url"), getRequired("db.user"), getRequired("db.password")));
+
+        Supplier<Repository<Integer, User>> creator = creators.get(type); // reteta tipului din config
+        if (creator == null) {
+            throw new RepositoryException("Unsupported repository type: " + type); // fostul "default"
         }
+        userRepository = creator.get(); // abia aici se creeaza repository-ul
+        return userRepository;
     }
 
+
     /**
-     * Creates the friendship repository for the same persistence type.
+     * Creates the friendship repository for the same persistence type, with the same
+     * Map of Suppliers instead of a switch.
      * @param validator the friendship validator
      * @return the friendship repository
      * @throws RepositoryException if a needed config value is missing or the data file cannot be read
@@ -76,21 +83,27 @@ public class RepositoryFactory {
         if (userRepository == null) {
             throw new IllegalStateException("createUserRepository must be called before createFriendshipRepository");
         }
-        switch (type) {
-            case MEMORY:
-                return new InMemoryRepository<>(validator);
-            case FILE:
-                String fileName = getRequired("file.friendships");
-                FriendshipFileRepository repository = new FriendshipFileRepository(validator, fileName, userRepository);
-                addWarnings(fileName, repository.getLoadWarnings());
-                return repository;
-            case DATABASE:
-                return new FriendshipDbRepository(validator,
-                        getRequired("db.url"), getRequired("db.user"), getRequired("db.password"));
-            default:
-                throw new RepositoryException("Unsupported repository type: " + type);
+        Map<RepositoryType, Supplier<Repository<Integer, Friendship>>> creators = new EnumMap<>(RepositoryType.class);
+
+        creators.put(RepositoryType.MEMORY, () -> new InMemoryRepository<>(validator));
+
+        creators.put(RepositoryType.FILE, () -> {
+            String fileName = getRequired("file.friendships");
+            FriendshipFileRepository repository = new FriendshipFileRepository(validator, fileName, userRepository);
+            addWarnings(fileName, repository.getLoadWarnings());
+            return repository;
+        });
+
+        creators.put(RepositoryType.DATABASE, () -> new FriendshipDbRepository(validator,
+                getRequired("db.url"), getRequired("db.user"), getRequired("db.password")));
+
+        Supplier<Repository<Integer, Friendship>> creator = creators.get(type);
+        if (creator == null) {
+            throw new RepositoryException("Unsupported repository type: " + type);
         }
+        return creator.get();
     }
+
 
     /**
      * @return the lines skipped when the data files were loaded (empty for MEMORY and DATABASE)
