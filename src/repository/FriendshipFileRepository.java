@@ -55,10 +55,10 @@ public final class FriendshipFileRepository extends AbstractFileRepository<Integ
         }
         Friendship friendship = new Friendship(id1, id2, date);
         checkUsersExist(friendship);
-        for (Friendship existing : findAll()) { // (1,2) and (2,1) acelasi lucru
-            if (existing.sameUsers(friendship)) {
-                throw new ValidationException("friendship between " + id1 + " and " + id2 + " already exists");
-            }
+        boolean duplicate = findAll().stream()
+                .anyMatch(existing -> existing.sameUsers(friendship));
+        if (duplicate) {
+            throw new ValidationException("friendship between " + id1 + " and " + id2 + " already exists");
         }
         friendship.setID(nextId);
         nextId++;
