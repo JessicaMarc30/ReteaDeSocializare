@@ -1,0 +1,7 @@
+1;Jessica;Marc
+7;Teo;Argint
+abc;Maria;Marc
+3;Maria;Marc
+4;Sebi
+5;Mihaela;Mezei
+6;Mara;merlusca
