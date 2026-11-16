@@ -6,8 +6,9 @@ import exceptions.EntityNotFoundException;
 import exceptions.ValidationException;
 import repository.Repository;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** Business logic for users. */
 public class UserService {
@@ -43,14 +44,16 @@ public class UserService {
      * @return the deleted user
      * @throws EntityNotFoundException if the user does not exist
      */
+
+    @SuppressWarnings("SimplifyStreamApiCallChains")
     public User removeUser(Integer id) {
-        findExisting(id);
-        List<Integer> toDelete = new ArrayList<>();
-        for (Friendship f : friendshipRepository.findAll()) {
-            if (f.involves(id)) toDelete.add(f.getID());
-        }
-        for (Integer friendshipId : toDelete) friendshipRepository.delete(friendshipId);
+        friendshipRepository.findAll().stream()
+                .filter(f -> f.involves(id))
+                .map(Friendship::getID)
+                .collect(Collectors.toList())
+                .forEach(friendshipRepository::delete);
         return userRepository.delete(id);
+
     }
 
     /**
@@ -79,6 +82,7 @@ public class UserService {
      * @return the user
      * @throws EntityNotFoundException if the user does not exist
      */
+    @SuppressWarnings("UnusedReturnValue")
     public User findExisting(Integer id) {
         User user = userRepository.findOne(id);
         if (user == null) throw new EntityNotFoundException("There is no user with ID " + id);
@@ -90,22 +94,21 @@ public class UserService {
      * @return the friends of the given user
      */
     public List<User> getFriends(Integer id) {
-        List<User> friends = new ArrayList<>();
-        for (Friendship f : friendshipRepository.findAll()) {
-            if (f.involves(id)) {
-                User friend = userRepository.findOne(f.otherUser(id));
-                if (friend != null) friends.add(friend);
-            }
-        }
-        return friends;
+       return friendshipRepository.findAll().stream()
+               .filter(f -> f.involves(id))
+               .map(f -> f.otherUser(id))
+               .map(userRepository::findOne)
+               .filter(Objects::nonNull)
+               .collect(Collectors.toList());
     }
 
     /** Generates a new ID: the largest existing ID + 1. */
     private Integer generateId() {
-        int max = 0;
-        for (User u : userRepository.findAll()) {
-            if (u.getID() > max) max = u.getID();
-        }
-        return max + 1;
+        return userRepository.findAll().stream()
+                .mapToInt(User::getID)
+                .max()
+                .orElse(0)
+                + 1;
     }
+
 }
