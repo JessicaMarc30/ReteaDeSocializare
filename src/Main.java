@@ -44,9 +44,6 @@ public class Main {
             FriendshipService friendshipService = new FriendshipService(friendshipRepository, userRepository);
             CommunityService communityService = new CommunityService(userRepository, friendshipRepository);
 
-            System.out.println("TEST 1: " + userRepository.findAll(service.UserCriteria.lastNameStartsWith("M")));
-            System.out.println("TEST 2: " + userRepository.findAll(service.UserCriteria.lastNameStartsWith("M").negate()));
-
             new Console(userService, friendshipService, communityService).run();
 
         } catch (RepositoryException e) {
@@ -56,8 +53,6 @@ public class Main {
 
     /** Prints each load warning on its own line. */
     private static void printWarnings(List<String> warnings) {
-        for (String warning : warnings) {
-            System.out.print("WARNING: " + warning + "\n");
-        }
+        warnings.forEach(warning -> System.out.print("WARNING: " + warning + "\n"));
     }
 }

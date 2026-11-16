@@ -12,6 +12,8 @@ import service.UserService;
 
 import java.util.List;
 import java.util.Scanner;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 
 public class Console {
@@ -122,38 +124,32 @@ public class Console {
 
     /** Prints all the users, or a message if there are none. */
     private void showUsers() {
-        boolean empty = true;
-        for (User u : userService.findAll()) {
-            System.out.print(u + "\n");
-            empty = false;
-        }
-        if (empty) {
+        List<User> users = userService.findAll();
+        if (users.isEmpty()) {
             System.out.print("There are no users.\n");
+            return;
         }
+        users.forEach(u -> System.out.print(u + "\n"));
     }
 
     /** Prints each user with their list of friends. */
     private void showFriends() {
-        for (User u : userService.findAll()) {
-            StringBuilder line = new StringBuilder(u.getFirstName() + " " + u.getLastName() + ": ");
-            List<User> friends = userService.getFriends(u.getID());
-            for (int i = 0; i < friends.size(); i++) {
-                if (i > 0) line.append(", ");
-                line.append(friends.get(i).getFirstName()).append(" ").append(friends.get(i).getLastName());
-            }
-            System.out.print(line + "\n");
-        }
+        userService.findAll().forEach(u -> {
+            String friends = userService.getFriends(u.getID()).stream()
+                    .map(friend -> friend.getFirstName() + " " + friend.getLastName())
+                    .collect(Collectors.joining(", "));
+            System.out.print(u.getFirstName() + " " + u.getLastName() + ": " + friends + "\n");
+        });
     }
 
     /** Prints all the communities and their number. */
     private void showCommunities() {
         List<List<User>> communities = communityService.getCommunities();
-        for (int i = 0; i < communities.size(); i++) {
-            System.out.print("Community " + (i + 1) + ":\n");
-            for (User u : communities.get(i)) {
-                System.out.print("  " + u + "\n");
-            }
-        }
+        IntStream.range(0, communities.size())
+                .forEach(i -> {
+                    System.out.print("Community " + (i + 1) + ":\n");
+                    communities.get(i).forEach(u -> System.out.print("  " + u + "\n"));
+                });
         System.out.print("Number of communities: " + communityService.numberOfCommunities() + "\n");
     }
 
@@ -166,8 +162,6 @@ public class Console {
         }
         System.out.print("Most sociable community (longest path = "
                 + communityService.longestPathLength() + "):\n");
-        for (User u : community) {
-            System.out.print("  " + u + "\n");
-        }
+        community.forEach(u -> System.out.print("  " + u + "\n"));
     }
 }
