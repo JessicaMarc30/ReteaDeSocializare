@@ -147,8 +147,8 @@ public class RepositoryFactory {
 
     /** Copies the warnings of a file repository, prefixed with the file name. */
     private void addWarnings(String fileName, List<String> warnings) {
-        for (String warning : warnings) {
-            loadWarnings.add(fileName + ": " + warning);
-        }
+        warnings.stream()
+                .map(warning -> fileName + ": " + warning)
+                .forEach(loadWarnings::add);
     }
 }
