@@ -7,6 +7,7 @@ import exceptions.EntityNotFoundException;
 import repository.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /** Business logic for friendships. */
 public class FriendshipService {
@@ -34,8 +35,9 @@ public class FriendshipService {
         checkUserExists(id1);
         checkUserExists(id2);
         Friendship friendship = new Friendship(id1, id2);
-        if (find(friendship) != null)
+        find(friendship).ifPresent(existing -> {
             throw new DuplicateEntityException("Users " + id1 + " and " + id2 + " are already friends");
+        });
         friendship.setID(generateId());
         friendshipRepository.save(friendship);
         return friendship;
@@ -49,35 +51,39 @@ public class FriendshipService {
      * @throws EntityNotFoundException if the friendship does not exist
      */
     public Friendship removeFriendship(Integer id1, Integer id2) {
-        Friendship existing = find(new Friendship(id1, id2));
-        if (existing == null)
-            throw new EntityNotFoundException("Users " + id1 + " and " + id2 + " are not friends");
+        Friendship existing = find(new Friendship(id1, id2))
+                .orElseThrow(() -> new EntityNotFoundException("Users " + id1 + " and " + id2 + " are not friends"));
         return friendshipRepository.delete(existing.getID());
     }
 
     /** @return all the friendships */
     public List<Friendship> findAll() { return friendshipRepository.findAll(); }
 
-    /** Finds a friendship between the same two users; null if there is none. */
-    private Friendship find(Friendship searched) {
-        for (Friendship f : friendshipRepository.findAll()) {
-            if (f.sameUsers(searched)) return f;
-        }
-        return null;
+    /**
+     * Finds the friendship between the same two users, if it exists.
+     * @param searched a friendship with the two searched users
+     * @return the stored friendship, or an empty Optional if the users are not friends
+     */
+    private Optional<Friendship> find(Friendship searched) {
+        return friendshipRepository.findAll().stream()
+                .filter(f -> f.sameUsers(searched))
+                .findFirst();
     }
 
-    /** Throws an exception if the user with the given ID does not exist. */
+    /**
+     * Throws an exception if the user with the given ID does not exist.
+     * @param id the ID to check
+     * @throws EntityNotFoundException if the user does not exist
+     */
     private void checkUserExists(Integer id) {
-        if (userRepository.findOne(id) == null)
-            throw new EntityNotFoundException("There is no user with ID " + id);
+        Optional.ofNullable(userRepository.findOne(id))
+                .orElseThrow(() -> new EntityNotFoundException("There is no user with ID " + id));
     }
 
-    /** Generates a new ID: the largest existing ID + 1. */
+    /** @return a new ID: the largest existing ID + 1 (or 1 for an empty repository) */
     private Integer generateId() {
-        int max = 0;
-        for (Friendship f : friendshipRepository.findAll()) {
-            if (f.getID() > max) max = f.getID();
-        }
-        return max + 1;
+        return friendshipRepository.findAll().stream()
+                .mapToInt(Friendship::getID)
+                .max().orElse(0) + 1;
     }
 }
