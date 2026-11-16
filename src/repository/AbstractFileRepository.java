@@ -15,6 +15,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 /**
  * Repository that keeps its entities in memory and saves them in a text file, one per line.
  * <p>
@@ -31,6 +34,7 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
     private final Path filePath;
     private final List<String> loadWarnings = new ArrayList<>();
 
+
     /**
      * @param validator the validator, also applied to lines read from the file
      * @param fileName the path of the file
@@ -39,6 +43,7 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
         super(validator);
         this.filePath = Paths.get(fileName);
     }
+
 
     /**
      * Converts a line from the file into an entity.
@@ -49,12 +54,14 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
      */
     protected abstract E extractEntity(String line);
 
+
     /**
      * Converts an entity into the line written in the file.
      * @param entity the entity
      * @return the line, with the fields separated by ';'
      */
     protected abstract String createEntityAsString(E entity);
+
 
     /**
      * @return a copy of the messages for the lines skipped at load (line number and reason)
@@ -63,29 +70,27 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
         return new ArrayList<>(loadWarnings);
     }
 
+
     /**
-     * Loads the entities from the file. A missing file means an empty repository
-     * (the file is created at the first save). Invalid lines are skipped and reported.
+     * Loads the entities from the file with Files.lines. A missing file means an empty
+     * repository. Invalid lines are skipped and reported with their line number.
      * @throws RepositoryException if the file exists but cannot be read
      */
     protected final void load() {
         if (!Files.exists(filePath)) {
-            return; // missing file -> start empty
+            return;
         }
-        try (BufferedReader reader = Files.newBufferedReader(filePath, StandardCharsets.UTF_8)) {
-            String line;
-            int lineNumber = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-                if (line.trim().isEmpty()) {
-                    continue; // skip empty lines
-                }
-                loadLine(line, lineNumber);
-            }
+        List<String> lines;
+        try (Stream<String> stream = Files.lines(filePath, StandardCharsets.UTF_8)) {
+            lines = stream.collect(Collectors.toList());
         } catch (IOException e) {
             throw new RepositoryException("Cannot read file " + filePath + ": " + e.getMessage(), e);
         }
+        IntStream.range(0, lines.size())
+                .filter(i -> !lines.get(i).trim().isEmpty())
+                .forEach(i -> loadLine(lines.get(i), i + 1));
     }
+
 
     /** Converts one line and adds it to memory; an invalid line is skipped and reported. */
     private void loadLine(String line, int lineNumber) {
@@ -100,19 +105,18 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
         }
     }
 
-    /** Writes all entities to the file, creating the folder if needed. */
+
+    /** Writes all entities to the file with Files.write, creating the folder if needed. */
     private void writeToFile() {
         try {
             Path parent = filePath.getParent();
             if (parent != null) {
-                Files.createDirectories(parent); // create data/ if missing
+                Files.createDirectories(parent);
             }
-            try (BufferedWriter writer = Files.newBufferedWriter(filePath, StandardCharsets.UTF_8)) {
-                for (E entity : entities.values()) {
-                    writer.write(createEntityAsString(entity)); // subclass step
-                    writer.newLine();
-                }
-            }
+            List<String> lines = entities.values().stream()
+                    .map(this::createEntityAsString)
+                    .collect(Collectors.toList());
+            Files.write(filePath, lines, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new RepositoryException("Cannot write file " + filePath + ": " + e.getMessage(), e);
         }
