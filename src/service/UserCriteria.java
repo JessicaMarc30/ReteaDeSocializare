@@ -11,7 +11,7 @@ import java.util.function.Predicate;
  */
 public class UserCriteria {
 
-    private UserCriteria(){};
+    private UserCriteria(){}
 
     /**
      * @param prefix the searched prefix
