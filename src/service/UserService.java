@@ -8,6 +8,7 @@ import repository.Repository;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** Business logic for users. */
@@ -82,11 +83,9 @@ public class UserService {
      * @return the user
      * @throws EntityNotFoundException if the user does not exist
      */
-    @SuppressWarnings("UnusedReturnValue")
     public User findExisting(Integer id) {
-        User user = userRepository.findOne(id);
-        if (user == null) throw new EntityNotFoundException("There is no user with ID " + id);
-        return user;
+        return Optional.ofNullable(userRepository.findOne(id))
+                .orElseThrow(() -> new EntityNotFoundException("There is no user with ID " + id));
     }
 
     /**
