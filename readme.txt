@@ -1,146 +1,114 @@
-LABORATOR 4 MAP
-Aplicatia face exact ce facea la laboratorul 3: aceleasi operatii din meniu,
-acelasi format al fisierelor de date, aceleasi avertismente pentru liniile
-corupte (cu numarul liniei). S-a schimbat doar modul in care este scris codul.
+LABORATOR 5 MAP
 
-1 Interfete Functionale si expresii lambda
-Interfata Validation<T> cu metoda default andThen
-Interfata este adnotata @FunctionalInterface, deci are o singura metoda abstracta, validate, si poate fi implementata de o lambda.
+Aplicatia face aceleasi operatii ca la laboratorul 4. S-a schimbat locul unde
+stau datele: o baza de date PostgreSQL, iar id-ul utilizatorilor este generat
+de stocare, nu de service.
 
-Metoda andThen primeste un al doilea validator si intoarce un validator nou. Ea construieste o lambda care, atunci cand va fi folosita, apeleaza intai validarea curenta si apoi pe cealalta. Daca prima arunca exceptie, a doua nu mai ruleaza.
+1. BAZA DE DATE
 
-In main, maxLengthRule, regula noua (numele de cel mult 50 de caractere) este scrisa ca lambda si compusa prin
-new UserValidation().andThen(maxLengthRule).
+Baza se numeste socialnetwork si are doua tabele, create cu scriptul
+sql/socialnetwork.sql:
 
-Nu a fost nevoie de o clasa noua si clasa UserValidation nu a fost modificata.
+ users(id, first_name, last_name)
+   id este BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, deci valoarea
+   este generata de baza la fiecare inserare.
 
-Predicate<E> in cautari
-Repository are metoda default  List<E> findAll(Predicate<E> filter), care intoarce entitatile ce indeplinesc conditia primita.
-Conditia vine din afara, deci repository-ul nu mai are nevoie de metode de tipul findByLastName.
+ friendships(id1, id2, friends_from)
+   cheia primara este perechea (id1, id2), cu CHECK (id1 < id2), deci o
+   prietenie este stocata o singura data, cu id-ul mai mic pe prima pozitie.
+   Clasa Friendship ordoneaza deja id-urile in constructor, deci cele doua
+   reguli se potrivesc.
 
-Criteriile sunt metode statice in service.UserCriteria (lastNameStartsWith, firstNameStartsWith) care intorc Predicate<User>. 
-Ele pot fi combinate cu and, or, negate si Predicate.not, pentru ca acestea sunt metode default ale lui Predicate.
+Decizie: stergerea prieteniilor unui utilizator sters se face prin
+ON DELETE CASCADE, nu prin stergere explicita in service.
+Motivul: regula tine de integritatea datelor, iar baza o respecta indiferent
+cine scrie in ea (aplicatia, pgAdmin sau un alt program). Daca stergerea ar fi
+facuta doar in service, o stergere din pgAdmin ar lasa prietenii orfane.
+In plus, se executa o singura comanda, nu una pentru fiecare prietenie.
 
-Supplier in RepositoryFactory
+2. REPOSITORY-URILE PENTRU BAZA DE DATE
 
-Factory-ul nu mai foloseste switch. In loc de ramuri de cod, exista un dictionar
-(EnumMap) in care cheia este tipul de persistenta (MEMORY, FILE, DATABASE), iar valoarea este o lambda de tip Supplier.
- MEMORY   -> creeaza InMemoryRepository
- FILE     -> citeste calea din config si creeaza UserFileRepository
- DATABASE -> creeaza UserDbRepository
-Cand se construieste map-ul nu se creeaza nimic; se scoate din map doar reteta tipului configurat si se executa prin apelul get().
+UserDbRepository si FriendshipDbRepository implementeaza aceeasi interfata
+Repository<ID, E> ca repository-urile din memorie si din fisier, deci restul
+aplicatiei (service, UI) nu se modifica deloc.
 
-Comparator
-Alegerea celei mai sociabile comunitati se face cu max(Comparator.comparingInt(...)), fara comparatori scrisi de mana si fara
-scaderi de forma (a, b) -> a - b.
+- conexiunea se obtine cu DriverManager.getConnection(url, user, password),
+  cu parametrii primiti de la factory din config.properties
+- Connection, PreparedStatement si ResultSet se deschid in try-with-resources,
+  deci se inchid automat, chiar si cand apare o exceptie
+- toate interogarile folosesc PreparedStatement cu ?, iar valorile se pun cu
+  setInt, setString sau setTimestamp; nicio valoare nu este concatenata in
+  textul SQL
+- nu se pastreaza nimic in memorie: fiecare operatie este o interogare
 
-Referinte la metode - cele patru tipuri
-- metoda statica: Objects::nonNull, in UserService.getFriends
-- instanta a unui obiect anume: userRepository::findOne,
-  friendshipRepository::delete, loadWarnings::add
-- instanta a unui obiect oarecare: User::getID, Friendship::getID,
-  this::createEntityAsString, this::toUsers
-- constructor: ArrayList::new, in Collectors.toCollection din toUser
+Id-ul generat pentru User
+In INSERT nu se trimite coloana id. Statement-ul este pregatit cu
+RETURN_GENERATED_KEYS, iar dupa executeUpdate() id-ul este citit din
+getGeneratedKeys() si pus pe entitate cu setID. Consola afiseaza astfel id-ul
+primit de la baza de date.
 
+Contractul Repository este respectat:
+- argument null -> IllegalArgumentException
+- validarea se face inainte de save si inainte de update
+- update pentru un id inexistent intoarce entitatea, pentru ca executeUpdate()
+  intoarce 0 randuri modificate
+- delete intoarce entitatea stearsa (citita cu findOne inainte de stergere)
+  sau null daca nu exista
 
-2. OPTIONAL
- 
-Operatiile care pot sa nu aiba rezultat intorc sau folosesc Optional:
-- UserService.findExisting: Optional.ofNullable(repo.findOne(id)) urmat de
-  orElseThrow, in locul verificarii if (user == null)
-- FriendshipService.find: intoarce Optional<Friendship> prin findFirst(), in loc
-  de null; rezultatul este folosit cu ifPresent in addFriendship si cu
-  orElseThrow in removeFriendship
-- FriendshipService.checkUserExists: Optional.ofNullable urmat de orElseThrow
-- generateId din ambele servicii: max() intoarce OptionalInt, extras cu orElse(0)
-- CommunityService.mostSociableCommunity: max(...) intoarce Optional, prelucrat
-  cu map(this::toUsers) si orElse(lista goala)
-Nicaieri in proiect nu se apeleaza get() fara verificare.
- 
-Decizie: interfata Repository ramane cu null
-Trecerea la Optional<E> ar fi insemnat modificarea semnaturilor findOne, save,
-delete si update in toate cele cinci implementari si in toate serviciile, cu risc
-de regresie si fara functionalitate noua. In schimb, serviciile impacheteaza
-imediat rezultatul in Optional, deci null nu circula mai departe de stratul de
-repository.
+Limitare asumata: id-ul prieteniei
+Tabela friendships nu are coloana id, pentru ca o prietenie este identificata
+de perechea (id1, id2). Interfata Repository cere insa un id intreg, asa ca
+id-ul unei prietenii este pozitia ei in lista ordonata dupa (id1, id2),
+calculata de baza la citire cu ROW_NUMBER(). Id-ul nu este stocat, deci se
+poate schimba dupa stergerea altei prietenii. Din acest motiv UserService.
+removeUser sterge prieteniile in ordine descrescatoare dupa id: o stergere nu
+muta pozitiile mai mici decat ea.
 
+3. FACTORY SI CONFIGURARE
 
-3. TEMPLATE METHOD SAU FUNCTION IN REPOSITORY-URILE PE FISIER
+Trecerea intre MEMORY, FILE si DATABASE se face doar din config.properties,
+prin repository.type. RepositoryFactory foloseste acelasi EnumMap de
+Supplier-e ca la laboratorul 4; doar reteta tipului configurat se executa.
+Tot in config.properties stau db.url, db.user si db.password.
 
-Decizie: s-a pastrat Template Method. 
-Clasa abstracta AbstractFileRepository contine partea comuna (citirea si scrierea fisierului, raportarea liniilor corupte) si declara abstracte doar cele doua conversii, extractEntity si createEntityAsString. Ele sunt implementate de subclasele UserFileRepository si FriendshipFileRepository, deci conversia ajunge in clasa de baza prin MOSTENIRE. 
-Varianta alternativa ar fi fost un singur FileRepository<ID, E>, fara subclase, care sa primeasca prin constructor Function<String, E> si Function<E, String>, deci compozitie in loc de mostenire.
-Motivul alegerii: FriendshipFileRepository nu difera de UserFileRepository doar
-prin conversia liniei. La incarcare verifica existenta utilizatorilor si
-duplicatele, tine contorul nextId si suprascrie save. O pereche de Function-uri ar
-fi acoperit doar conversia, deci subclasa ar fi ramas oricum. Compozitia ar fi
-fost avantajoasa daca repository-urile pe fisier ar fi diferit doar prin conversii.
+config.properties contine parola reala si este trecut in .gitignore. In
+proiect se afla config.example.properties, cu aceleasi chei si fara parola:
+cine cloneaza proiectul il copiaza sub numele config.properties si isi pune
+datele lui.
 
+Proiectul este un proiect IntelliJ, nu Gradle, deci driverul PostgreSQL
+42.7.7 este adaugat ca biblioteca: fisierul lib/postgresql-42.7.7.jar, pus in
+Project Structure -> Libraries.
 
-4. BUCLE PASTRATE
+4. TRATAREA EXCEPTIILOR
 
-Console.run, bucla while (running): nu parcurge o colectie, ci asteapta comenzi de la tastatura.
-In pachetele domain, service si repository nu a mai ramas nicio bucla clasica.
-Backtracking-ul din CommunityService.longestPathFrom a fost rescris cu
-filter -> mapToInt -> max().orElse(0). Acumulatorul nu mai este o variabila locala
-modificata in bucla, lucru care nici nu ar fi compilat intr-o lambda, ci
-rezultatul operatiei terminale max(). Recursivitatea si marcarea nodurilor in
-onPath raman, pentru ca tin de algoritm; stream-ul fiind secvential, onPath este
-readus la starea corecta inainte de evaluarea urmatorului vecin.
+SQLException este o exceptie verificata si nu apare in semnatura metodelor din
+Repository, pentru ca interfata nu trebuie sa stie ca exista baze de date.
+Fiecare metoda o prinde si o impacheteaza intr-o RepositoryException, la fel
+cum la laboratorul 4 se impacheta IOException.
 
+Traducerea se face in clasa SqlErrors, pe baza codului SQLState primit de la
+PostgreSQL:
+ 08xxx -> baza de date oprita sau url gresit
+ 28P01 -> utilizator sau parola gresita
+ 3D000 -> baza de date inexistenta
+ 42P01 -> tabela lipsa
+ 23503 -> cheie straina incalcata (utilizator inexistent)
+ 23505 -> cheie primara incalcata (prietenia exista deja)
+ 23514 -> CHECK incalcat (id1 < id2)
+Utilizatorul vede in meniu un mesaj scurt si clar, fara stack trace.
+Exceptia originala este pastrata drept cauza, deci informatia nu se pierde.
+Nu exista catch gol si nu exista catch (Exception e).
 
+5. SQL INJECTION
 
+Un nume de forma '); DROP TABLE users; -- este salvat ca text obisnuit,
+pentru ca PreparedStatement trimite comanda si valorile separat: valoarea nu
+este niciodata interpretata ca SQL. Validatorul aplicatiei accepta doar
+litere, deci acest nume nu trece de validare in rulare normala.
 
-5. TABEL INAINTE/ DUPA (bucle inlocuite cu stream-uri)
+6. VERSIONARE
 
-
-Nr | Clasa.metoda                        | Inainte (Lab 3)                      | Dupa (Lab 4)
----+-------------------------------------+--------------------------------------+--------------------------------------------------
- 1 | UserService.getFriends              | for + if + add intr-o lista          | filter -> map -> map -> filter(Objects::nonNull)
-   |                                     | exterioara                           | -> collect(toList)
- 2 | UserService.removeUser              | doua for-uri: adunare ID-uri, apoi   | filter -> map(Friendship::getID) -> collect
-   |                                     | stergere                             | -> forEach(friendshipRepository::delete)
- 3 | UserService.generateId              | for cu "if (id > max) max = id"      | mapToInt(User::getID) -> max() -> orElse(0) + 1
- 4 | FriendshipService.generateId        | for cu "if (id > max) max = id"      | mapToInt(Friendship::getID) -> max() -> orElse(0) + 1
- 5 | FriendshipService.find              | for + return la prima potrivire,     | filter -> findFirst(), care intoarce Optional
-   |                                     | altfel null                          |
- 6 | AbstractFileRepository.load         | while ((line = reader.readLine())    | Files.lines in try-with-resources -> collect;
-   |                                     | != null) cu contor pentru numarul    | IntStream.range(0, lines.size()) -> filter
-   |                                     | liniei                               | -> forEach
- 7 | AbstractFileRepository.writeToFile  | for + writer.write pe fiecare        | map(this::createEntityAsString) -> collect
-   |                                     | entitate                             | -> Files.write(path, linii)
- 8 | CommunityService.mostSociable...    | bucla care tine minte best si        | max(Comparator.comparingInt(...))
-   |                                     | bestLength                           | -> map(this::toUsers) -> orElse(lista goala)
- 9 | CommunityService.dfs,               | for + if + add                       | filter -> forEach; map(this::toUsers)
-   | connectedComponents, getCommunities,|                                      | -> collect; mapToInt -> max -> orElse(0)
-   | toUsers, longestPathLength,         |                                      |
-   | longestPathInComponent              |                                      |
-10 | FriendshipFileRepository            | for + if pentru detectarea           | anyMatch(existing ->
-   | .extractEntity                      | duplicatelor                         | existing.sameUsers(f))
-
-
-
-6.EXCEPTII CHECKED IN LAMBDA
-
-IOException aruncata de Files.lines si Files.write este prinsa si impachetata in
-RepositoryException, care este unchecked, pastrand cauza originala. Astfel,
-lambda-urile si stream-urile nu propaga exceptii checked.
-
-
-7. VERSIONARE
-Proiectul este versionat cu Git. Primul commit (Lab3 baseline) contine solutia
-laboratorului 3, iar refactorizarea este impartita pe commit-uri separate, cate
-unul pentru fiecare pas.
-
-
-
-
-
-
-
-
-
-
-
-
-
+Lucrul este impartit in commit-uri mici: driverul JDBC, SqlErrors,
+UserDbRepository, FriendshipDbRepository, scriptul SQL, configurarea si
+readme-ul.
