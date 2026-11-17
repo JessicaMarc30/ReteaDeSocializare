@@ -6,6 +6,7 @@ import exceptions.EntityNotFoundException;
 import exceptions.ValidationException;
 import repository.Repository;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,6 +52,7 @@ public class UserService {
         friendshipRepository.findAll().stream()
                 .filter(f -> f.involves(id))
                 .map(Friendship::getID)
+                .sorted(Comparator.reverseOrder())
                 .collect(Collectors.toList())
                 .forEach(friendshipRepository::delete);
         return userRepository.delete(id);

@@ -2,7 +2,10 @@ package repository;
 
 import domain.Friendship;
 import validation.Validation;
-
+import exceptions.RepositoryException;
+import exceptions.ValidationException;
+import java.sql.*;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -10,7 +13,11 @@ import java.util.List;
  * so every method throws {@link UnsupportedOperationException} for now.
  */
 public class FriendshipDbRepository implements Repository<Integer, Friendship> {
-    private static final String NOT_IMPLEMENTED = "Database persistence is implemented in lab 4";
+    /** Every row with its position (rn) in the list ordered by (id1, id2). */
+    private static final String NUMBERED =
+            "SELECT rn, id1, id2, friends_from FROM ("
+                    + "SELECT ROW_NUMBER() OVER (ORDER BY id1, id2) AS rn, id1, id2, friends_from FROM friendships"
+                    + ") numbered";
 
     private final Validation<Friendship> validator;
     private final String url;
@@ -30,33 +37,177 @@ public class FriendshipDbRepository implements Repository<Integer, Friendship> {
         this.password = password;
     }
 
-    /** @throws UnsupportedOperationException always (lab 4) */
+
+    /**
+     * Finds the friendship with the given ID (its position in the list ordered by the two user IDs).
+     *
+     * @param id the ID of the friendship
+     * @return the friendship, or null if there is no friendship with this ID
+     * @throws IllegalArgumentException if id is null
+     * @throws RepositoryException      if the database cannot be reached or the query fails
+     */
     @Override
     public Friendship findOne(Integer id) {
-        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+        if (id == null) {                                                     // contractul: null -> eroare
+            throw new IllegalArgumentException("ID cannot be null");
+        }
+        try (Connection connection = DriverManager.getConnection(url, username, password);
+             PreparedStatement statement = connection.prepareStatement(NUMBERED + " WHERE rn = ?")) { // caut pozitia
+            statement.setInt(1, id);                                          // pozitia cautata
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? readFriendship(resultSet) : null;   // exista rand? -> Friendship, altfel null
+            }
+        } catch (SQLException e) {
+            throw SqlErrors.wrap("finding the friendship", e);
+        }
     }
 
-    /** @throws UnsupportedOperationException always (lab 4) */
+
+    /**
+     * Returns all friendships, ordered by the two user IDs.
+     *
+     * @return all the friendships (an empty list if there are none)
+     * @throws RepositoryException if the database cannot be reached or the query fails
+     */
     @Override
     public List<Friendship> findAll() {
-        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+        List<Friendship> friendships = new ArrayList<>();                     // lista in care adun rezultatele
+        try (Connection connection = DriverManager.getConnection(url, username, password);
+             PreparedStatement statement = connection.prepareStatement(NUMBERED + " ORDER BY rn"); // toate, in ordine
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {                                        // cat timp mai exista un rand
+                friendships.add(readFriendship(resultSet));                   // il transform in obiect si il adaug
+            }
+        } catch (SQLException e) {
+            throw SqlErrors.wrap("reading the friendships", e);
+        }
+        return friendships;
     }
 
-    /** @throws UnsupportedOperationException always (lab 4) */
+
+    /**
+     * Saves a new friendship and sets on it the ID it has in the database.
+     *
+     * @param entity the friendship to save
+     * @return null if the friendship was saved, or the entity if these two users are already friends
+     * @throws IllegalArgumentException if entity is null
+     * @throws ValidationException      if the friendship is not valid
+     * @throws RepositoryException      if the database cannot be reached, a user does not exist
+     *                                  or the insert fails
+     */
     @Override
     public Friendship save(Friendship entity) {
-        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+        if (entity == null) {                                                 // contractul: null -> eroare
+            throw new IllegalArgumentException("Entity cannot be null");
+        }
+        validator.validate(entity);                                           // validez inainte sa scriu in baza
+        String insert = "INSERT INTO friendships (id1, id2, friends_from) VALUES (?, ?, ?) ON CONFLICT DO NOTHING";
+        try (Connection connection = DriverManager.getConnection(url, username, password);
+             PreparedStatement statement = connection.prepareStatement(insert)) {
+            statement.setInt(1, entity.getUser1Id());                         // id-ul mai mic
+            statement.setInt(2, entity.getUser2Id());                         // id-ul mai mare
+            statement.setTimestamp(3, Timestamp.valueOf(entity.getFriendsFrom())); // LocalDateTime -> tip SQL
+            if (statement.executeUpdate() == 0) {                             // 0 randuri inserate
+                return entity;                                                // perechea exista deja
+            }
+            entity.setID(positionOf(connection, entity));                     // pun pe entitate pozitia din baza
+        } catch (SQLException e) {
+            throw SqlErrors.wrap("saving the friendship", e);
+        }
+        return null;
     }
 
-    /** @throws UnsupportedOperationException always (lab 4) */
+
+    /**
+     * Deletes the friendship with the given ID.
+     * Deleting one friendship can change the IDs of the others.
+     *
+     * @param id the ID of the friendship
+     * @return the deleted friendship, or null if there is no friendship with this ID
+     * @throws IllegalArgumentException if id is null
+     * @throws RepositoryException      if the database cannot be reached or the delete fails
+     */
     @Override
     public Friendship delete(Integer id) {
-        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+        Friendship existing = findOne(id);                                    // o citesc inainte sa dispara
+        if (existing == null) {                                               // nu exista: nu am ce sterge
+            return null;
+        }
+        String sql = "DELETE FROM friendships WHERE id1 = ? AND id2 = ?";     // sterg dupa perechea de id-uri
+        try (Connection connection = DriverManager.getConnection(url, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, existing.getUser1Id());
+            statement.setInt(2, existing.getUser2Id());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            throw SqlErrors.wrap("deleting the friendship", e);
+        }
+        return existing;
     }
 
-    /** @throws UnsupportedOperationException always (lab 4) */
+
+    /**
+     * Changes the date of the friendship between the two users of the given entity.
+     * The two users cannot be changed: they are the key of the friendship.
+     *
+     * @param entity the new version of the friendship
+     * @return null if the friendship was updated, or the entity if these two users are not friends
+     * @throws IllegalArgumentException if entity is null
+     * @throws ValidationException      if the friendship is not valid
+     * @throws RepositoryException      if the database cannot be reached or the update fails
+     */
     @Override
     public Friendship update(Friendship entity) {
-        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+        if (entity == null) {
+            throw new IllegalArgumentException("Entity cannot be null");
+        }
+        validator.validate(entity);                                           // validez inainte sa scriu in baza
+        String sql = "UPDATE friendships SET friends_from = ? WHERE id1 = ? AND id2 = ?"; // doar data se poate schimba
+        try (Connection connection = DriverManager.getConnection(url, username, password);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.valueOf(entity.getFriendsFrom())); // data noua
+            statement.setInt(2, entity.getUser1Id());                         // perechea care identifica randul
+            statement.setInt(3, entity.getUser2Id());
+            int rows = statement.executeUpdate();                             // cate randuri s-au schimbat
+            return rows == 0 ? entity : null;                                 // 0 = nu sunt prieteni -> intorc entitatea
+        } catch (SQLException e) {
+            throw SqlErrors.wrap("updating the friendship", e);
+        }
+    }
+
+
+    /**
+     * Returns the position (the ID) of the friendship between the two users of the entity.
+     *
+     * @param connection the open connection, reused from the caller
+     * @param entity     the friendship whose position is needed
+     * @return the position of the friendship in the list ordered by (id1, id2)
+     * @throws SQLException if the query fails
+     */
+    private int positionOf(Connection connection, Friendship entity) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(NUMBERED + " WHERE id1 = ? AND id2 = ?")) {
+            statement.setInt(1, entity.getUser1Id());
+            statement.setInt(2, entity.getUser2Id());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();                                             // randul tocmai inserat exista sigur
+                return resultSet.getInt("rn");                                // pozitia lui
+            }
+        }
+    }
+
+
+    /**
+     * Builds a friendship from the current row of the result set.
+     *
+     * @param resultSet the result set, positioned on a row
+     * @return the friendship built from that row
+     * @throws SQLException if a column cannot be read
+     */
+    private Friendship readFriendship(ResultSet resultSet) throws SQLException {
+        Friendship friendship = new Friendship(resultSet.getInt("id1"),       // primul utilizator
+                resultSet.getInt("id2"),                                      // al doilea utilizator
+                resultSet.getTimestamp("friends_from").toLocalDateTime());    // tip SQL -> LocalDateTime
+        friendship.setID(resultSet.getInt("rn"));                             // pozitia devine id-ul entitatii
+        return friendship;
     }
 }

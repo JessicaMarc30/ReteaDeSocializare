@@ -57,8 +57,6 @@ public class Console {
                 System.out.print("Error: " + e.getMessage() + "\n");
             } catch (RepositoryException e) { // file could not be written
                 System.out.print("Storage error: " + e.getMessage() + "\n");
-            } catch (UnsupportedOperationException e) { // DATABASE repositories are skeletons (lab 4)
-                System.out.print("Not available: " + e.getMessage() + "\n");
             } catch (NumberFormatException e) {
                 System.out.print("Error: the ID must be a number.\n");
             }
