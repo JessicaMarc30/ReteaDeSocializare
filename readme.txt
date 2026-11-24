@@ -112,3 +112,146 @@ litere, deci acest nume nu trece de validare in rulare normala.
 Lucrul este impartit in commit-uri mici: driverul JDBC, SqlErrors,
 UserDbRepository, FriendshipDbRepository, scriptul SQL, configurarea si
 readme-ul.
+
+
+
+
+LABORATOR 6 MAP
+
+Aplicatia face aceleasi operatii ca la laboratorul 5. S-a schimbat felul in
+care se citesc listele: utilizatorii si prietenii unui utilizator se afiseaza
+pe pagini, iar paginarea se face in SQL, nu in Java. Se cere doar pentru
+repository.type=DATABASE; pentru MEMORY si FILE listele se afiseaza intregi,
+ca inainte.
+
+1. CLASELE DE PAGINARE
+
+In pachetul util.paging sunt doua record-uri, dupa modelul Page si PageRequest
+din proiectul de seminar:
+
+ Pageable(pageNumber, pageSize)
+   Specificatia unei pagini: care pagina si cate elemente are. Nu contine
+   elemente. offset() = pageNumber * pageSize, valoarea pentru OFFSET.
+
+ Page<E>(elementsOnPage, totalNumberOfElements)
+   Continutul unei pagini si numarul total de elemente din lista intreaga.
+   totalPages(pageSize) imparte cu rotunjire in sus.
+
+Decizie: paginile se numeroteaza de la 0.
+Motivul: enuntul cere eroare pentru pageNumber < 0, nu si pentru 0, deci 0
+este o pagina valida. Pe ecran se afiseaza de la 1.
+
+Decizie: validarea sta in constructorul lui Pageable.
+Motivul: un Pageable invalid nu poate exista, deci nicio metoda care il
+primeste nu mai verifica nimic. Regula traieste intr-un singur loc.
+
+Decizie: elementsOnPage este Collection<E>, nu List<E>.
+Motivul: o pagina este parcursa, nu accesata dupa index, deci se cere cel mai
+slab tip care acopera nevoia.
+
+De ce Page tine si totalul: lista de pe pagina nu spune nimic despre ce a
+ramas in afara ei. Din total se calculeaza "Page x of y" si se afla daca mai
+exista o pagina urmatoare.
+
+2. REPOSITORY-URILE
+
+PagingRepository<ID, E> extinde Repository si adauga findAllOnPage(Pageable).
+FriendsPagingRepository adauga findFriendsOnPage(Integer, Pageable).
+
+Decizie: interfete separate, nu metode in Repository.
+Motivul: repository-urile din memorie si din fisier nu pot pagina in SQL si ar
+fi fost obligate sa implementeze metode pe care nu le pot respecta. A doua
+metoda nici nu incape in PagingRepository: are un parametru in plus si
+intoarce Page<User> dintr-un repository de prietenii.
+
+UserDbRepository.findAllOnPage
+  SELECT id, first_name, last_name FROM users ORDER BY id LIMIT ? OFFSET ?
+  ORDER BY id este obligatoriu: fara el ordinea nu este garantata, iar doua
+  pagini consecutive s-ar putea suprapune sau ar putea sari un utilizator.
+
+FriendshipDbRepository.findFriendsOnPage
+  SELECT u.id, u.first_name, u.last_name
+  FROM friendships f
+  JOIN users u ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END
+  WHERE f.id1 = ? OR f.id2 = ?
+  ORDER BY u.id LIMIT ? OFFSET ?
+
+  Tabela are CHECK (id1 < id2), deci un utilizator apare uneori pe id1 si
+  alteori pe id2, iar prietenul lui este celalalt capat al randului. CASE
+  calculeaza acel capat si este folosit drept conditie de JOIN, ca sa se aduca
+  direct numele din users. Interogarea are cinci parametri: trei primesc
+  acelasi userId, ultimii doi sunt pageSize si offset.
+
+Decizie: paginarea se face in SQL, nu in Java.
+Motivul: baza trimite doar randurile paginii. Masurat pe 5000 de utilizatori,
+findAll() produce un Seq Scan peste toata tabela, iar varianta cu LIMIT un
+Index Scan care se opreste dupa primele cinci randuri.
+
+Decizie: totalul vine dintr-un COUNT(*) separat, pe aceeasi conexiune.
+Motivul: deschiderea unei conexiuni este operatia cea mai scumpa, deci metoda
+privata count primeste Connection ca parametru. COUNT(*) OVER () ar fi dat
+pagina si totalul intr-o interogare, dar la o pagina de dupa ultima nu se
+intoarce niciun rand, deci totalul s-ar fi pierdut exact cand e nevoie de el.
+
+3. SERVICE SI CONFIGURARE
+
+UserService primeste in constructor Repository, nu PagingRepository, pentru ca
+factory-ul poate crea si repository-uri din memorie sau din fisier. Metodele de
+paginare verifica tipul cu instanceof si arunca UnsupportedOperationException
+daca repository-ul nu stie sa pagineze. isPagingSupported() spune UI-ului daca
+poate folosi pagini.
+
+getFriendsOnPage apeleaza findExisting inainte de interogare: un id inexistent
+da EntityNotFoundException, nu o pagina goala care ar fi aratat la fel ca un
+utilizator fara prieteni.
+
+Marimea paginii este cheia page.size din config.properties, citita de
+RepositoryFactory.getPageSize() si transmisa consolei din Main.
+
+Decizie: citirea lui page.size sta in factory.
+Motivul: factory-ul este singura clasa care deschide config.properties. Mai
+curat ar fi fost o clasa separata de configurare, dar pentru o cheie in plus nu
+merita. Valorile invalide (lipsa, 0 sau text) dau RepositoryException la
+pornire.
+
+4. INTERFATA
+
+Optiunea 6 afiseaza utilizatorii pe pagini, optiunea 7 cere un utilizator si
+afiseaza prietenii lui pe pagini. Ambele folosesc metoda privata browsePages,
+care primeste o functie ce stie sa obtina pagina cu numarul dat, deci exista o
+singura implementare a navigarii. UI-ul nu contine SQL.
+
+Fiecare pagina afiseaza "Page x of y", cu comenzile n, p si 0. La capete se
+afiseaza un mesaj in loc sa se iasa din lista.
+
+Decizie: pagina este ceruta din nou la fiecare pas.
+Motivul: asa numarul de pagini este actualizat dupa adaugari si stergeri. Daca
+pagina curenta nu mai exista, navigarea se muta pe ultima pagina existenta in
+loc sa afiseze o pagina goala.
+
+5. TESTARE
+
+Datele de demonstratie sunt in sql/test_data.sql: 16 utilizatori si 12
+prietenii. Cu page.size=5 rezulta 4 pagini de utilizatori.
+
+Verificat manual:
+- navigare inainte si inapoi, cu mesaje la prima si la ultima pagina
+- pagini pline si pagina partiala de la final
+- numarul de pagini actualizat dupa adaugarea si stergerea unui utilizator
+- un utilizator cu 7 prieteni, afisati pe doua pagini
+- un utilizator care apare si pe id1, si pe id2, cu toti prietenii gasiti
+- un utilizator fara prieteni
+- id inexistent si id care nu este numar
+- page.size schimbat, 0 si text, cu mesaj de eroare la pornire
+- repository.type=FILE, unde listele se afiseaza intregi, fara eroare
+
+Denumiri: enuntul foloseste Utilizator, UtilizatorDbRepository si
+PrietenieDbRepository; proiectul pastreaza numele din laboratoarele
+anterioare. Id-urile sunt Integer in tot proiectul, deci findFriendsOnPage
+primeste Integer userId, nu Long.
+
+6. VERSIONARE
+
+Lucrul este impartit in commit-uri mici: clasele de paginare, interfetele,
+paginarea utilizatorilor, paginarea prietenilor, metodele din service,
+configurarea, navigarea din consola, datele de test si readme-ul.
