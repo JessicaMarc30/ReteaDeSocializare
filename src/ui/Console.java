@@ -9,30 +9,34 @@ import exceptions.ValidationException;
 import service.CommunityService;
 import service.FriendshipService;
 import service.UserService;
+import util.paging.Page;
 
 import java.util.List;
 import java.util.Scanner;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-
 
 public class Console {
     private final UserService userService;
     private final FriendshipService friendshipService;
     private final CommunityService communityService;
+    private final int pageSize;                 // page.size din config.properties
     private final Scanner scanner = new Scanner(System.in);
 
     /**
      * @param userService the user service
      * @param friendshipService the friendship service
      * @param communityService the community service
+     * @param pageSize the number of elements on a page (page.size from config.properties)
      */
-    public Console(UserService userService, FriendshipService friendshipService, CommunityService communityService) {
+    public Console(UserService userService, FriendshipService friendshipService, CommunityService communityService,
+                   int pageSize) {
         this.userService = userService;
         this.friendshipService = friendshipService;
         this.communityService = communityService;
+        this.pageSize = pageSize;
     }
-
 
     public void run() {
         boolean running = true;
@@ -59,6 +63,8 @@ public class Console {
                 System.out.print("Storage error: " + e.getMessage() + "\n");
             } catch (NumberFormatException e) {
                 System.out.print("Error: the ID must be a number.\n");
+            } catch (IllegalArgumentException | UnsupportedOperationException e) { // pagina invalida sau paginare nesuportata
+                System.out.print("Error: " + e.getMessage() + "\n");
             }
         }
     }
@@ -120,9 +126,15 @@ public class Console {
         System.out.print("Friendship removed.\n");
     }
 
-    /** Prints all the users, or a message if there are none. */
+    /**
+     * Prints the users. With a database repository they are shown on pages, otherwise all at once.
+     */
     private void showUsers() {
-        List<User> users = userService.findAll();
+        if (userService.isPagingSupported()) {                               // DATABASE: afisez pe pagini
+            browsePages("Users", pageNumber -> userService.findAllOnPage(pageNumber, pageSize));
+            return;
+        }
+        List<User> users = userService.findAll();                            // MEMORY sau FILE: ca inainte
         if (users.isEmpty()) {
             System.out.print("There are no users.\n");
             return;
@@ -130,8 +142,18 @@ public class Console {
         users.forEach(u -> System.out.print(u + "\n"));
     }
 
-    /** Prints each user with their list of friends. */
+    /**
+     * Prints the friends of a user on pages (database repository), or every user with
+     * all their friends (other repositories).
+     */
     private void showFriends() {
+        if (userService.isPagingSupported()) {                               // DATABASE: cer un utilizator si paginez prietenii
+            Integer userId = readId("User ID: ");
+            User user = userService.findExisting(userId);                    // inexistent -> EntityNotFoundException
+            browsePages("Friends of " + user.getFirstName() + " " + user.getLastName(),
+                    pageNumber -> userService.getFriendsOnPage(userId, pageNumber, pageSize));
+            return;
+        }
         userService.findAll().forEach(u -> {
             String friends = userService.getFriends(u.getID()).stream()
                     .map(friend -> friend.getFirstName() + " " + friend.getLastName())
@@ -161,5 +183,46 @@ public class Console {
         System.out.print("Most sociable community (longest path = "
                 + communityService.longestPathLength() + "):\n");
         community.forEach(u -> System.out.print("  " + u + "\n"));
+    }
+
+    /**
+     * Shows a list one page at a time, with "Page x of y" and forward / backward navigation.
+     * The page is requested again at every step, so the number of pages stays up to date
+     * after users or friendships are added or removed.
+     *
+     * @param title    what is listed, printed above each page
+     * @param provider returns the page with the given number (counted from 0)
+     */
+    private void browsePages(String title, IntFunction<Page<User>> provider) {
+        int pageNumber = 0;                                                  // incep de la prima pagina
+        while (true) {
+            Page<User> page = provider.apply(pageNumber);                    // cer pagina de la service
+            int totalPages = page.totalPages(pageSize);                      // cate pagini sunt acum
+            if (page.totalNumberOfElements() == 0) {                         // lista goala: nu am ce naviga
+                System.out.print(title + ": there is nothing to show.\n");
+                return;
+            }
+            if (pageNumber >= totalPages) {                                  // s-au sters elemente: ma mut pe ultima pagina
+                pageNumber = totalPages - 1;
+                continue;
+            }
+            System.out.print("\n" + title + " - Page " + (pageNumber + 1) + " of " + totalPages + "\n"); // afisez de la 1
+            page.elementsOnPage().forEach(u -> System.out.print("  " + u + "\n"));
+            String command = read("[n] next, [p] previous, [0] back: ").toLowerCase();
+            switch (command) {
+                case "n":
+                    if (pageNumber + 1 < totalPages) pageNumber++;           // mai exista pagina urmatoare
+                    else System.out.print("This is the last page.\n");
+                    break;
+                case "p":
+                    if (pageNumber > 0) pageNumber--;                        // mai exista pagina anterioara
+                    else System.out.print("This is the first page.\n");
+                    break;
+                case "0":
+                    return;                                                  // inapoi la meniu
+                default:
+                    System.out.print("Invalid option!\n");
+            }
+        }
     }
 }
