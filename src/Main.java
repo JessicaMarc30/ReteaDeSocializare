@@ -44,7 +44,8 @@ public class Main {
             FriendshipService friendshipService = new FriendshipService(friendshipRepository, userRepository);
             CommunityService communityService = new CommunityService(userRepository, friendshipRepository);
 
-            new Console(userService, friendshipService, communityService).run();
+            new Console(userService, friendshipService, communityService, factory.getPageSize()).run();
+
 
         } catch (RepositoryException e) {
             System.out.print("Application error: " + e.getMessage() + "\n");

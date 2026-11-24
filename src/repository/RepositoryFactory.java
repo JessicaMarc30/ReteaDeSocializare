@@ -151,4 +151,28 @@ public class RepositoryFactory {
                 .map(warning -> fileName + ": " + warning)
                 .forEach(loadWarnings::add);
     }
+
+
+
+    /**
+     * Reads the page size used when lists are shown on pages.
+     *
+     * @return the value of page.size, a positive number
+     * @throws RepositoryException if page.size is missing, is not a number or is not positive
+     */
+    public int getPageSize() {
+        String value = getRequired("page.size");                     // lipseste din config -> eroare clara
+        try {
+            int pageSize = Integer.parseInt(value);                  // text -> numar
+            if (pageSize <= 0) {
+                throw new RepositoryException("page.size must be greater than 0 in " + configFile);
+            }
+            return pageSize;
+        } catch (NumberFormatException e) {                          // nu e numar: page.size=abc
+            throw new RepositoryException("page.size must be a number in " + configFile
+                    + " (found '" + value + "')", e);
+        }
+    }
 }
+
+
