@@ -4,6 +4,10 @@ import domain.Friendship;
 import validation.Validation;
 import exceptions.RepositoryException;
 import exceptions.ValidationException;
+import domain.User;
+import util.paging.Page;
+import util.paging.Pageable;
+
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,7 +16,7 @@ import java.util.List;
  * Database repository for friendships. Skeleton only: the JDBC code is written in lab 4,
  * so every method throws {@link UnsupportedOperationException} for now.
  */
-public class FriendshipDbRepository implements Repository<Integer, Friendship> {
+public class FriendshipDbRepository implements Repository<Integer, Friendship>, FriendsPagingRepository {
     /** Every row with its position (rn) in the list ordered by (id1, id2). */
     private static final String NUMBERED =
             "SELECT rn, id1, id2, friends_from FROM ("
@@ -174,6 +178,73 @@ public class FriendshipDbRepository implements Repository<Integer, Friendship> {
             throw SqlErrors.wrap("updating the friendship", e);
         }
     }
+
+
+
+
+    /**
+     * Returns one page of the friends of a user, ordered by the friend's ID.
+     * The page is a single SELECT that joins friendships with users and is paginated in SQL
+     * (LIMIT ? OFFSET ?); the total number of friends is counted on the same connection.
+     *
+     * @param userId   the ID of the user whose friends are listed
+     * @param pageable the specification of the page
+     * @return the friends on the page and the total number of friends of the user;
+     * a page after the last one, or a user without friends, gives an empty page
+     * @throws IllegalArgumentException if userId or pageable is null
+     * @throws RepositoryException      if the database cannot be reached or a query fails
+     */
+    @Override
+    public Page<User> findFriendsOnPage(Integer userId, Pageable pageable) {
+        if (userId == null || pageable == null) {                             // contractul: null -> eroare
+            throw new IllegalArgumentException("userId and pageable cannot be null");
+        }
+
+        String sql =
+                "SELECT u.id, u.first_name, u.last_name "                   //  id-ul, prenumele si numele prietenului
+                        + "FROM friendships f "                                       // tabela de baza: prieteniile
+                        + "JOIN users u "                                             // lipesc si tabela users
+                        + "ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END "  // potrivesc cu celalalt din pereche
+                        + "WHERE f.id1 = ? OR f.id2 = ? "                             // pastrez doar prieteniile in care apare utilizatorul
+                        + "ORDER BY u.id "                                            // ordonez dupa id-ul prietenului
+                        + "LIMIT ? OFFSET ?";                                         // iau o singura pagina
+
+        String countSql = "SELECT COUNT(*) FROM friendships WHERE id1 = ? OR id2 = ?"; //  cati prieteni are
+
+        List<User> friends = new ArrayList<>();                               // lista in care adun prietenii de pe pagina
+
+        try (Connection connection = DriverManager.getConnection(url, username, password)) { // o singura conexiune pentru ambele interogari
+
+            try (PreparedStatement statement = connection.prepareStatement(sql)) { // pregatesc interogarea paginii
+                statement.setInt(1, userId);                                  // ?-ul din CASE
+                statement.setInt(2, userId);                                  // ?-ul din WHERE f.id1 = ?
+                statement.setInt(3, userId);                                  // ?-ul din OR f.id2 = ?
+                statement.setInt(4, pageable.pageSize());                     // ?-ul din LIMIT
+                statement.setInt(5, pageable.offset());                       // ?-ul din OFFSET
+                try (ResultSet resultSet = statement.executeQuery()) {        // trimit interogarea, primesc randurile
+                    while (resultSet.next()) {                                // cat timp mai exista un rand
+                        User friend = new User(resultSet.getString("first_name"),
+                                resultSet.getString("last_name"));            // construiesc prietenul
+                        friend.setID(resultSet.getInt("id"));
+                        friends.add(friend);                                  // il adaug in lista paginii
+                    }
+                }
+            }
+
+            try (PreparedStatement statement = connection.prepareStatement(countSql)) { // a doua interogare, aceeasi conexiune
+                statement.setInt(1, userId);                                  // ?-ul din WHERE id1 = ?
+                statement.setInt(2, userId);                                  // ?-ul din OR id2 = ?
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    resultSet.next();                                                    // COUNT(*) da mereu exact un rand
+                    return new Page<>(friends, resultSet.getInt(1));          // pagina + totalul prietenilor
+                }
+            }
+
+        } catch (SQLException e) {                                            // orice problema a bazei de date
+            throw SqlErrors.wrap("reading a page of friends", e);             // o traduc in mesaj pentru utilizator
+        }
+    }
+
 
 
     /**
