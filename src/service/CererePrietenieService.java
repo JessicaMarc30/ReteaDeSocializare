@@ -16,8 +16,12 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import utils.events.ChangeEventType;
+import utils.events.EntityChangeEvent;
+import utils.observer.Observable;
+
 /** Business rules for friend requests. */
-public class CererePrietenieService {
+public class CererePrietenieService extends Observable<EntityChangeEvent> {
     private final Repository<Long, CererePrietenie> requestRepository;
     private final Repository<Integer, User> userRepository;
     private final FriendshipService friendshipService;
@@ -66,6 +70,7 @@ public class CererePrietenieService {
         CererePrietenie cerere = new CererePrietenie(fromId, toId, StatusCerere.PENDING,
                 LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)); // fara secunde, ca la Friendship
         requestRepository.save(cerere);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD));
         return cerere;
     }
 
@@ -143,6 +148,7 @@ public class CererePrietenieService {
         if (requestRepository.update(cerere) != null) {               // not null = id-ul nu mai exista
             throw new EntityNotFoundException("The friend request does not exist anymore.");
         }
+        notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE));
     }
 
     /**

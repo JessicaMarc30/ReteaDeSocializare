@@ -9,12 +9,15 @@ import repository.Repository;
 import java.util.List;
 import java.util.Optional;
 
-import static java.nio.file.Files.find;
+import utils.events.ChangeEventType;
+import utils.events.EntityChangeEvent;
+import utils.observer.Observable;
+
 
 /**
  * Business logic for friendships.
  */
-public class FriendshipService {
+public class FriendshipService extends Observable<EntityChangeEvent> {
     private final Repository<Integer, Friendship> friendshipRepository;
     private final Repository<Integer, User> userRepository;
 
@@ -22,7 +25,7 @@ public class FriendshipService {
      * @param friendshipRepository the friendship repository
      * @param userRepository       the user repository (to check that users exist)
      */
-    public FriendshipService(Repository<Integer, Friendship> friendshipRepository, Repository<Integer, User> userRepository) {
+    public FriendshipService (Repository<Integer, Friendship> friendshipRepository, Repository<Integer, User> userRepository) {
         this.friendshipRepository = friendshipRepository;
         this.userRepository = userRepository;
     }
@@ -45,6 +48,8 @@ public class FriendshipService {
         });
         friendship.setID(generateId());
         friendshipRepository.save(friendship);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD));
+
         return friendship;
     }
 
@@ -59,7 +64,9 @@ public class FriendshipService {
     public Friendship removeFriendship(Integer id1, Integer id2) {
         Friendship existing = find(new Friendship(id1, id2))
                 .orElseThrow(() -> new EntityNotFoundException("Users " + id1 + " and " + id2 + " are not friends"));
-        return friendshipRepository.delete(existing.getID());
+        Friendship removed = friendshipRepository.delete(existing.getID());
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE));
+        return removed;
     }
 
     /**

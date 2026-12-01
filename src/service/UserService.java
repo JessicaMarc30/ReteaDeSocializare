@@ -16,8 +16,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import utils.events.ChangeEventType;
+import utils.events.EntityChangeEvent;
+import utils.observer.Observable;
+
 /** Business logic for users. */
-public class UserService {
+public class UserService extends Observable<EntityChangeEvent> {
     private final Repository<Integer, User> userRepository;
     private final Repository<Integer, Friendship> friendshipRepository;
 
@@ -42,6 +46,7 @@ public class UserService {
         User user = new User(firstName, lastName);
         user.setID(generateId());
         userRepository.save(user);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD));
         return user;
     }
 
@@ -60,7 +65,9 @@ public class UserService {
                 .sorted(Comparator.reverseOrder())
                 .collect(Collectors.toList())
                 .forEach(friendshipRepository::delete);
-        return userRepository.delete(id);
+        User removed = userRepository.delete(id);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE));
+        return removed;
 
     }
 
@@ -78,6 +85,7 @@ public class UserService {
         User user = new User(firstName, lastName);
         user.setID(id);
         userRepository.update(user);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE));
         return user;
     }
 
