@@ -202,7 +202,7 @@ public class Console {
                 System.out.print(title + ": there is nothing to show.\n");
                 return;
             }
-            if (pageNumber >= totalPages) {                                  // s-au sters elemente: ma mut pe ultima pagina
+            if (pageNumber >= totalPages) {                                  // s-au sters elemente
                 pageNumber = totalPages - 1;
                 continue;
             }

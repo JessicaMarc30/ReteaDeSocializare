@@ -133,7 +133,7 @@ public class UserService {
         if (!(userRepository instanceof PagingRepository<Integer, User> pagingRepository)) {
             throw new UnsupportedOperationException(PAGING_UNSUPPORTED);     // MEMORY sau FILE: nu pot pagina
         }
-        return pagingRepository.findAllOnPage(pageable);                     // deleg catre repository
+        return pagingRepository.findAllOnPage(pageable);
     }
 
     /**
