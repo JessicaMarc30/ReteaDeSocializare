@@ -32,3 +32,7 @@ bin/
 ### Lab 5 ###
 javadoc/
 src/main/resources/config.properties
+
+### Gradle ###
+.gradle/
+build/
