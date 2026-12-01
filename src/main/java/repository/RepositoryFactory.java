@@ -13,6 +13,8 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.function.Supplier;
 
+import domain.CererePrietenie;
+
 /**
  * Simple Factory: the only place in the application that knows the concrete repository classes.
  * <p>
@@ -28,6 +30,7 @@ public class RepositoryFactory {
 
     /**
      * Reads the configuration file.
+     *
      * @param configFile the path of the config file, e.g. "src/main/resources/config.properties"
      * @throws RepositoryException if the file cannot be read or repository.type is missing or unknown
      */
@@ -43,6 +46,7 @@ public class RepositoryFactory {
      * Instead of a switch, each type is mapped to a Supplier (the recipe that creates
      * the repository); only the recipe of the chosen type is executed, by get().
      * Must be called before {@link #createFriendshipRepository}.
+     *
      * @param validator the user validator
      * @return the user repository
      * @throws RepositoryException if a needed config value is missing or the data file cannot be read
@@ -74,9 +78,10 @@ public class RepositoryFactory {
     /**
      * Creates the friendship repository for the same persistence type, with the same
      * Map of Suppliers instead of a switch.
+     *
      * @param validator the friendship validator
      * @return the friendship repository
-     * @throws RepositoryException if a needed config value is missing or the data file cannot be read
+     * @throws RepositoryException   if a needed config value is missing or the data file cannot be read
      * @throws IllegalStateException if the user repository was not created first
      */
     public Repository<Integer, Friendship> createFriendshipRepository(Validation<Friendship> validator) {
@@ -106,6 +111,22 @@ public class RepositoryFactory {
 
 
     /**
+     * Creates the friend request repository. Requests exist only in the database.
+     *
+     * @param validator the friend request validator
+     * @return the friend request repository
+     * @throws RepositoryException if repository.type is not DATABASE or a config value is missing
+     */
+    public Repository<Long, CererePrietenie> createCererePrietenieRepository(Validation<CererePrietenie> validator) {
+        if (type != RepositoryType.DATABASE) {
+            throw new RepositoryException("The graphical interface needs repository.type=DATABASE in " + configFile);
+        }
+        return new CererePrietenieDbRepository(validator,
+                getRequired("db.url"), getRequired("db.user"), getRequired("db.password"));
+    }
+
+
+    /**
      * @return the lines skipped when the data files were loaded (empty for MEMORY and DATABASE)
      */
     public List<String> getLoadWarnings() {
@@ -113,7 +134,9 @@ public class RepositoryFactory {
     }
 
 
-    /** Loads config.properties into {@link #properties}. */
+    /**
+     * Loads config.properties into {@link #properties}.
+     */
     private void loadProperties() {
         if (!Files.exists(Paths.get(configFile))) {
             throw new RepositoryException("Config file not found: " + configFile);
@@ -125,7 +148,9 @@ public class RepositoryFactory {
         }
     }
 
-    /** Reads repository.type and converts it to the enum. */
+    /**
+     * Reads repository.type and converts it to the enum.
+     */
     private RepositoryType readType() {
         String value = getRequired("repository.type");
         try {
@@ -136,7 +161,9 @@ public class RepositoryFactory {
         }
     }
 
-    /** Returns a config value, or throws an error if it is missing or empty. */
+    /**
+     * Returns a config value, or throws an error if it is missing or empty.
+     */
     private String getRequired(String key) {
         String value = properties.getProperty(key);
         if (value == null || value.trim().isEmpty()) {
@@ -145,13 +172,14 @@ public class RepositoryFactory {
         return value.trim();
     }
 
-    /** Copies the warnings of a file repository, prefixed with the file name. */
+    /**
+     * Copies the warnings of a file repository, prefixed with the file name.
+     */
     private void addWarnings(String fileName, List<String> warnings) {
         warnings.stream()
                 .map(warning -> fileName + ": " + warning)
                 .forEach(loadWarnings::add);
     }
-
 
 
     /**
