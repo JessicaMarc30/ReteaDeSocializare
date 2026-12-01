@@ -1,0 +1,11 @@
+package domain;
+
+/** The state of a friend request. */
+public enum StatusCerere {
+    /** Sent, not answered yet. */
+    PENDING,
+    /** Accepted by the receiver: the two users became friends. */
+    APPROVED,
+    /** Refused by the receiver. */
+    REJECTED
+}
