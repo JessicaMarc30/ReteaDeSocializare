@@ -3,7 +3,7 @@ package domain;
 import java.time.LocalDateTime;
 
 /** A friend request sent by one user to another. The direction matters, unlike a friendship. */
-public class CererePrietenie extends Entity<Long> {
+public class FriendRequest extends Entity<Long> {
     private final Integer from;
     private final Integer to;
     private StatusCerere status;
@@ -15,7 +15,7 @@ public class CererePrietenie extends Entity<Long> {
      * @param status the state of the request
      * @param date   when the request was sent
      */
-    public CererePrietenie(Integer from, Integer to, StatusCerere status, LocalDateTime date) {
+    public FriendRequest(Integer from, Integer to, StatusCerere status, LocalDateTime date) {
         this.from = from;
         this.to = to;
         this.status = status;
