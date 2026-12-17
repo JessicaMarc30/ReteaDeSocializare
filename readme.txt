@@ -255,3 +255,114 @@ primeste Integer userId, nu Long.
 Lucrul este impartit in commit-uri mici: clasele de paginare, interfetele,
 paginarea utilizatorilor, paginarea prietenilor, metodele din service,
 configurarea, navigarea din consola, datele de test si readme-ul.
+
+
+
+
+
+
+LABORATOR 7 MAP
+
+Aplicatia are acum o interfata grafica JavaFX, construita peste proiectul din
+laboratorul 6. Operatiile cu utilizatori si prietenii se fac din ferestre, iar
+prietenia nu se mai adauga direct: se trimite o cerere, iar prietenia apare
+doar daca destinatarul o accepta.
+
+1. PORNIRE SI CONFIGURARE
+
+- Baza socialnetwork se creeaza cu sql/socialnetwork.sql, apoi cu
+  sql/friend_requests.sql (tabela noua). sql/test_data.sql adauga datele de
+  demonstratie, dar mai intai sterge utilizatorii si prieteniile existente.
+- Se copiaza src/main/resources/config.example.properties in config.properties
+  si se completeaza parola. Interfata are nevoie de repository.type=DATABASE,
+  pentru ca cererile de prietenie exista doar in baza de date; cu MEMORY sau
+  FILE apare un mesaj de eroare la pornire.
+- Pornire: gradlew run (clasa gui.StartApplication).
+- build.gradle foloseste org.openjfx.javafxplugin cu javafx.controls si
+  javafx.fxml. module-info.java cere aceleasi module, plus java.sql si driverul
+  PostgreSQL, deschide pachetul gui pentru javafx.fxml (campurile @FXML se
+  completeaza prin reflectie) si il exporta catre javafx.graphics.
+
+2. CERERILE DE PRIETENIE
+
+Tabela friend_requests(id, from_id, to_id, status, date):
+ - id este BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+ - from_id si to_id sunt foreign key catre users, cu ON DELETE CASCADE, deci
+   cererile unui utilizator sters dispar odata cu el
+ - status accepta doar PENDING, APPROVED sau REJECTED (CHECK)
+ - CHECK (from_id <> to_id): nimeni nu isi trimite cerere lui insusi
+
+Clase noi: FriendRequest (id, from, to, status, date), enum
+FriendRequestStatus, FriendRequestValidation si FriendRequestDbRepository, care
+implementeaza Repository<Long, FriendRequest>. Repository-ul este creat de
+RepositoryFactory, ca si celelalte.
+
+3. SERVICE: REGULILE
+
+FriendRequestService contine regulile; interfata doar cere si afiseaza.
+
+Trimiterea unei cereri (sendRequest) este refuzata daca:
+ - lipseste expeditorul sau destinatarul
+ - expeditorul este si destinatar
+ - unul dintre utilizatori nu exista
+ - cei doi sunt deja prieteni
+ - exista deja o cerere PENDING intre ei, in oricare sens
+
+Raspunsul (approve si reject) este refuzat daca cererea nu exista, daca
+raspunde altcineva decat destinatarul sau daca nu mai este PENDING, deci se
+poate raspunde o singura data. La approve se salveaza intai prietenia, apoi
+statusul devine APPROVED; la reject statusul devine REJECTED si nu se creeaza
+nicio prietenie.
+
+getReceivedRequests intoarce o lista de ReceivedRequest, un record cu cererea
+si utilizatorul care a trimis-o, cele mai noi primele. Cererea tine doar
+id-urile, iar tabelul vrea numele expeditorului. Utilizatorii se citesc o
+singura data, nu cate unul pentru fiecare cerere.
+
+4. OBSERVER
+
+UserService, FriendshipService si FriendRequestService extind
+Observable<EntityChangeEvent> si apeleaza notifyObservers dupa fiecare
+modificare (evenimentul are tipul ADD, UPDATE sau DELETE). MainController
+implementeaza Observer: se aboneaza la toate trei in setServices, iar metoda
+update reincarca tabelele. Serviciile nu stiu nimic despre fereastra, deci
+ea ramane actualizata indiferent de unde vine modificarea.
+
+5. INTERFATA
+
+- main-view.fxml descrie fereastra principala, iar MainController este
+  controllerul ei: tabelul de utilizatori pe pagini (Page x of y), utilizatorul
+  selectat este utilizatorul curent, pentru care se arata prietenii (pe pagini)
+  si cererile primite, cu Accept si Reject.
+- Paginarea din laboratorul 6 (Page, Pageable, findAllOnPage) este refolosita;
+  numarul de randuri este page.size din config.properties.
+- edit-user-view.fxml si EditUserController: o singura fereastra pentru Add si
+  Update. Primeste utilizatorul selectat, sau null la adaugare. Daca datele
+  sunt respinse, fereastra ramane deschisa.
+- Delete cere confirmare. Update, Delete si Send sunt dezactivate cat timp nu
+  este selectat un utilizator, respectiv un destinatar. Accept si Reject sunt
+  active doar pentru o cerere PENDING.
+- StartApplication creeaza repository-urile si service-urile prin factory si
+  le da controllerului prin setter (setServices). Controllerele apeleaza doar
+  service-uri.
+- Erorile: ErrorHandling.run prinde ValidationException, RepositoryException,
+  IllegalArgumentException, EntityNotFoundException, DuplicateEntityException
+  si UnsupportedOperationException si le arata cu MessageAlert, doar mesajul,
+  fara stack trace. Nu exista catch gol si nu exista catch(Exception e).
+
+6. DEMONSTRATIE
+
+Pe datele din sql/test_data.sql:
+ - o cerere trimisa si acceptata: statusul devine APPROVED, iar prietenia apare
+   in lista de prieteni a ambilor utilizatori
+ - o cerere respinsa: statusul devine REJECTED, fara prietenie
+ - o cerere duplicata (si una in sens invers) este refuzata cu mesaj
+ - cerere catre sine sau catre un prieten: refuzata cu mesaj
+ - raspuns a doua oara la aceeasi cerere: refuzat cu mesaj
+ - statusurile se vad in pgAdmin, in tabela friend_requests
+
+7. VERSIONARE
+
+config.properties (cu parola) si folderul javadoc/ nu sunt versionate. Javadoc
+este scris in engleza pentru clasele si metodele noi.
+ 
