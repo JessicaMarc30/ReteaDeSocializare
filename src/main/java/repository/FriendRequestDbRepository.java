@@ -1,7 +1,7 @@
 package repository;
 
 import domain.FriendRequest;
-import domain.StatusCerere;
+import domain.FriendRequestStatus;
 import exceptions.RepositoryException;
 import exceptions.ValidationException;
 import validation.Validation;
@@ -194,7 +194,7 @@ public class FriendRequestDbRepository implements Repository<Long, FriendRequest
         FriendRequest cerere = new FriendRequest(
                 resultSet.getInt("from_id"),
                 resultSet.getInt("to_id"),
-                StatusCerere.valueOf(resultSet.getString("status")),          // text -> enum
+                FriendRequestStatus.valueOf(resultSet.getString("status")),          // text -> enum
                 resultSet.getTimestamp("date").toLocalDateTime());
         cerere.setID(resultSet.getLong("id"));                                // id-ul din baza
         return cerere;

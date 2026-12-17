@@ -13,7 +13,7 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.function.Supplier;
 
-import domain.CererePrietenie;
+import domain.FriendRequest;
 
 /**
  * Simple Factory: the only place in the application that knows the concrete repository classes.
@@ -117,11 +117,11 @@ public class RepositoryFactory {
      * @return the friend request repository
      * @throws RepositoryException if repository.type is not DATABASE or a config value is missing
      */
-    public Repository<Long, CererePrietenie> createCererePrietenieRepository(Validation<CererePrietenie> validator) {
+    public Repository<Long, FriendRequest> createCererePrietenieRepository(Validation<FriendRequest> validator) {
         if (type != RepositoryType.DATABASE) {
             throw new RepositoryException("The graphical interface needs repository.type=DATABASE in " + configFile);
         }
-        return new CererePrietenieDbRepository(validator,
+        return new FriendRequestDbRepository(validator,
                 getRequired("db.url"), getRequired("db.user"), getRequired("db.password"));
     }
 

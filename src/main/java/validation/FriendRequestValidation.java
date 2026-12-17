@@ -3,7 +3,7 @@ package validation;
 import domain.FriendRequest;
 import exceptions.ValidationException;
 
-/** Validates the data of a friend request. */
+/** Validates the data of a friend request */
 public class FriendRequestValidation implements Validation<FriendRequest> {
 
     /**

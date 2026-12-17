@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 public class FriendRequest extends Entity<Long> {
     private final Integer from;
     private final Integer to;
-    private StatusCerere status;
+    private FriendRequestStatus status;
     private final LocalDateTime date;
 
     /**
@@ -15,7 +15,7 @@ public class FriendRequest extends Entity<Long> {
      * @param status the state of the request
      * @param date   when the request was sent
      */
-    public FriendRequest(Integer from, Integer to, StatusCerere status, LocalDateTime date) {
+    public FriendRequest(Integer from, Integer to, FriendRequestStatus status, LocalDateTime date) {
         this.from = from;
         this.to = to;
         this.status = status;
@@ -29,10 +29,10 @@ public class FriendRequest extends Entity<Long> {
     public Integer getTo() { return to; }
 
     /** @return the state of the request */
-    public StatusCerere getStatus() { return status; }
+    public FriendRequestStatus getStatus() { return status; }
 
     /** @param status the new state */
-    public void setStatus(StatusCerere status) { this.status = status; }
+    public void setStatus(FriendRequestStatus status) { this.status = status; }
 
     /** @return when the request was sent */
     public LocalDateTime getDate() { return date; }
