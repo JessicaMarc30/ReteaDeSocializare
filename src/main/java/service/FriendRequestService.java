@@ -1,7 +1,7 @@
 package service;
 
-import domain.CererePrietenie;
-import domain.StatusCerere;
+import domain.FriendRequest;
+import domain.FriendRequestStatus;
 import domain.User;
 import exceptions.DuplicateEntityException;
 import exceptions.EntityNotFoundException;
@@ -21,8 +21,8 @@ import utils.events.EntityChangeEvent;
 import utils.observer.Observable;
 
 /** Business rules for friend requests. */
-public class CererePrietenieService extends Observable<EntityChangeEvent> {
-    private final Repository<Long, CererePrietenie> requestRepository;
+public class FriendRequestService extends Observable<EntityChangeEvent> {
+    private final Repository<Long, FriendRequest> requestRepository;
     private final Repository<Integer, User> userRepository;
     private final FriendshipService friendshipService;
 
@@ -31,9 +31,9 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @param userRepository    the user repository (to check that users exist)
      * @param friendshipService used to check and to save friendships
      */
-    public CererePrietenieService(Repository<Long, CererePrietenie> requestRepository,
-                                  Repository<Integer, User> userRepository,
-                                  FriendshipService friendshipService) {
+    public FriendRequestService(Repository<Long, FriendRequest> requestRepository,
+                                Repository<Integer, User> userRepository,
+                                FriendshipService friendshipService) {
         this.requestRepository = requestRepository;
         this.userRepository = userRepository;
         this.friendshipService = friendshipService;
@@ -50,7 +50,7 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @throws EntityNotFoundException  if one of the users does not exist
      * @throws DuplicateEntityException if they are already friends or a request is already pending
      */
-    public CererePrietenie sendRequest(Integer fromId, Integer toId) {
+    public FriendRequest sendRequest(Integer fromId, Integer toId) {
         if (fromId == null || toId == null) {
             throw new IllegalArgumentException("Choose both the sender and the receiver.");
         }
@@ -63,11 +63,11 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
             throw new DuplicateEntityException("These users are already friends.");
         }
         boolean alreadyPending = !requestRepository.findAll(         // regula 3: nu daca una asteapta raspuns
-                c -> c.getStatus() == StatusCerere.PENDING && c.isBetween(fromId, toId)).isEmpty();
+                c -> c.getStatus() == FriendRequestStatus.PENDING && c.isBetween(fromId, toId)).isEmpty();
         if (alreadyPending) {
             throw new DuplicateEntityException("There is already a pending request between these users.");
         }
-        CererePrietenie cerere = new CererePrietenie(fromId, toId, StatusCerere.PENDING,
+        FriendRequest cerere = new FriendRequest(fromId, toId, FriendRequestStatus.PENDING,
                 LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)); // fara secunde, ca la Friendship
         requestRepository.save(cerere);
         notifyObservers(new EntityChangeEvent(ChangeEventType.ADD));
@@ -83,10 +83,10 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @throws ValidationException     if the user is not the receiver, or the request was already answered
      */
     public void approve(Long requestId, Integer userId) {
-        CererePrietenie cerere = findAnswerable(requestId, userId);
+        FriendRequest cerere = findAnswerable(requestId, userId);
         // intai prietenia: daca salvarea ei esueaza, cererea ramane PENDING si se poate reincerca
         friendshipService.addFriendship(cerere.getFrom(), cerere.getTo());
-        changeStatus(cerere, StatusCerere.APPROVED);
+        changeStatus(cerere, FriendRequestStatus.APPROVED);
     }
 
     /**
@@ -98,7 +98,7 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @throws ValidationException     if the user is not the receiver, or the request was already answered
      */
     public void reject(Long requestId, Integer userId) {
-        changeStatus(findAnswerable(requestId, userId), StatusCerere.REJECTED);
+        changeStatus(findAnswerable(requestId, userId), FriendRequestStatus.REJECTED);
     }
 
     /**
@@ -111,7 +111,7 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
         Map<Integer, User> users = userRepository.findAll().stream()  // o singura citire, nu una per cerere
                 .collect(Collectors.toMap(User::getID, Function.identity()));
         return requestRepository.findAll(c -> c.getTo().equals(userId)).stream()
-                .sorted(Comparator.comparing(CererePrietenie::getID).reversed())
+                .sorted(Comparator.comparing(FriendRequest::getID).reversed())
                 .map(c -> new ReceivedRequest(c, users.get(c.getFrom())))
                 .collect(Collectors.toList());
     }
@@ -123,15 +123,15 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @param userId    the ID of the user who answers
      * @return the request, with status PENDING
      */
-    private CererePrietenie findAnswerable(Long requestId, Integer userId) {
-        CererePrietenie cerere = requestRepository.findOne(requestId);
+    private FriendRequest findAnswerable(Long requestId, Integer userId) {
+        FriendRequest cerere = requestRepository.findOne(requestId);
         if (cerere == null) {
             throw new EntityNotFoundException("The friend request does not exist anymore.");
         }
         if (!cerere.getTo().equals(userId)) {                         // regula 4: raspunde doar destinatarul
             throw new ValidationException("Only the receiver can answer a friend request.");
         }
-        if (cerere.getStatus() != StatusCerere.PENDING) {             // regula 5: o singura data
+        if (cerere.getStatus() != FriendRequestStatus.PENDING) {             // regula 5: o singura data
             throw new ValidationException("This request was already answered (" + cerere.getStatus() + ").");
         }
         return cerere;
@@ -143,7 +143,7 @@ public class CererePrietenieService extends Observable<EntityChangeEvent> {
      * @param cerere the request to change
      * @param status the new status
      */
-    private void changeStatus(CererePrietenie cerere, StatusCerere status) {
+    private void changeStatus(FriendRequest cerere, FriendRequestStatus status) {
         cerere.setStatus(status);
         if (requestRepository.update(cerere) != null) {               // not null = id-ul nu mai exista
             throw new EntityNotFoundException("The friend request does not exist anymore.");

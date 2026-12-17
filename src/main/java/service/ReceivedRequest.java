@@ -1,6 +1,6 @@
 package service;
 
-import domain.CererePrietenie;
+import domain.FriendRequest;
 import domain.User;
 
 /**
@@ -9,5 +9,5 @@ import domain.User;
  * @param cerere the request
  * @param sender the user who sent it
  */
-public record ReceivedRequest(CererePrietenie cerere, User sender) {
+public record ReceivedRequest(FriendRequest cerere, User sender) {
 }

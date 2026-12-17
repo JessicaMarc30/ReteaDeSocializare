@@ -37,7 +37,9 @@
 
     <!-- dreapta: utilizatorul curent -->
     <VBox spacing="8" HBox.hgrow="ALWAYS">
+        <!-- numele utilizatorului curent, scris din controller -->
         <Label fx:id="currentUserLabel" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+        <!-- prietenii utilizatorului curent, tot pe pagini -->
         <Label text="Friends"/>
         <TableView fx:id="friendTable" prefHeight="180" VBox.vgrow="ALWAYS">
             <columns>
@@ -50,11 +52,13 @@
             <Label fx:id="friendPageLabel"/>
             <Button fx:id="nextFriendsButton" text="Next &gt;" onAction="#onNextFriends"/>
         </HBox>
+        <!-- trimiterea unei cereri: -->
         <HBox spacing="8" alignment="CENTER_LEFT">
             <Label text="Send request to:"/>
             <ComboBox fx:id="receiverBox" prefWidth="200"/>
             <Button fx:id="sendButton" text="Send" disable="true" onAction="#onSendRequest"/>
         </HBox>
+        <!-- trimiterea unei cereri: -->
         <Label text="Received requests"/>
         <TableView fx:id="requestTable" prefHeight="180" VBox.vgrow="ALWAYS">
             <columns>
@@ -63,6 +67,7 @@
                 <TableColumn fx:id="dateColumn" text="Date" prefWidth="140"/>
             </columns>
         </TableView>
+        <!-- raspunsul la cererea selectata -->
         <HBox spacing="8" alignment="CENTER">
             <Button fx:id="approveButton" text="Accept" onAction="#onApprove"/>
             <Button fx:id="rejectButton" text="Reject" onAction="#onReject"/>
