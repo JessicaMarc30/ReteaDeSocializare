@@ -1,6 +1,6 @@
 package gui;
 
-import domain.StatusCerere;
+import domain.FriendRequestStatus;
 import domain.User;
 import exceptions.RepositoryException;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -19,7 +19,7 @@ import javafx.scene.control.TableView;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
-import service.CererePrietenieService;
+import service.FriendRequestService;
 import service.FriendshipService;
 import service.ReceivedRequest;
 import service.UserService;
@@ -38,10 +38,12 @@ import java.util.Objects;
 public class MainController implements Observer<EntityChangeEvent> {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
+    // service-urile vin din StartApplication, prin setter
     private UserService userService;
-    private CererePrietenieService requestService;
+    private FriendRequestService requestService;
     private int pageSize;
 
+    // cand lista se schimba, tabelul se actualizeaza singur
     private final ObservableList<User> users = FXCollections.observableArrayList();
     private final ObservableList<User> friends = FXCollections.observableArrayList();
     private final ObservableList<ReceivedRequest> requests = FXCollections.observableArrayList();
@@ -52,6 +54,7 @@ public class MainController implements Observer<EntityChangeEvent> {
     private User currentUser;       // utilizatorul selectat in tabel
     private boolean reloading;      // ignor evenimentele de selectie produse de reincarcare
 
+    // creat din FXML, numele trebuie sa fie ca fx:id
     @FXML
     private TableView<User> userTable;
     @FXML
@@ -96,7 +99,7 @@ public class MainController implements Observer<EntityChangeEvent> {
     @FXML
     private TableColumn<ReceivedRequest, String> senderColumn;
     @FXML
-    private TableColumn<ReceivedRequest, StatusCerere> statusColumn;
+    private TableColumn<ReceivedRequest, FriendRequestStatus> statusColumn;
     @FXML
     private TableColumn<ReceivedRequest, String> dateColumn;
     @FXML
@@ -109,6 +112,7 @@ public class MainController implements Observer<EntityChangeEvent> {
      */
     @FXML
     private void initialize() {
+        // ce afiseaza fiecare coloana din obiectul de pe rand
         idColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().getID()));
         firstNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getFirstName()));
         lastNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getLastName()));
@@ -119,6 +123,7 @@ public class MainController implements Observer<EntityChangeEvent> {
         dateColumn.setCellValueFactory(c ->
                 new ReadOnlyStringWrapper(c.getValue().cerere().getDate().format(DATE_FORMAT)));
 
+        // fiecare tabel primeste lista lui
         userTable.setItems(users);
         friendTable.setItems(friends);
         requestTable.setItems(requests);
@@ -135,6 +140,7 @@ public class MainController implements Observer<EntityChangeEvent> {
             }
         });
 
+        // utilizatorul selectat devine utilizatorul curent
         userTable.getSelectionModel().selectedItemProperty().addListener((observable, old, selected) -> {
             if (!reloading) {
                 currentUser = selected;
@@ -163,13 +169,14 @@ public class MainController implements Observer<EntityChangeEvent> {
      * @param requestService    the friend request service
      */
     public void setServices(UserService userService, FriendshipService friendshipService,
-                            CererePrietenieService requestService) {
+                            FriendRequestService requestService) {
         this.userService = userService;
         this.requestService = requestService;
+        // ma abonez: service-ul ma anunta la orice modificare
         userService.addObserver(this);
         friendshipService.addObserver(this);
         requestService.addObserver(this);
-        run(this::reload);
+        run(this::loadUsers);
     }
 
     /**
@@ -177,19 +184,22 @@ public class MainController implements Observer<EntityChangeEvent> {
      */
     @Override
     public void update(EntityChangeEvent event) {
-        run(this::reload);
+        // service-ul a anuntat o modificare, deci reincarc
+        run(this::loadUsers);
     }
 
     /**
      * Loads the current page of users and keeps the current user selected if still on it.
      */
-    private void reload() {
+    private void loadUsers() {
+        // cer service-ului doar pagina curenta
         Page<User> page = userService.findAllOnPage(userPage, pageSize);
         int totalPages = Math.max(1, page.totalPages(pageSize));
         if (userPage >= totalPages) {               // ex. am sters ultimul user de pe ultima pagina
             userPage = totalPages - 1;
             page = userService.findAllOnPage(userPage, pageSize);
         }
+        // pun datele in tabel si pastrez selectia
         reloading = true;
         try {
             userTable.getSelectionModel().clearSelection();
@@ -202,6 +212,7 @@ public class MainController implements Observer<EntityChangeEvent> {
         } finally {
             reloading = false;
         }
+        // actualizez Page x of y si butoanele de pagina
         userPageLabel.setText("Page " + (userPage + 1) + " of " + totalPages);
         previousUsersButton.setDisable(userPage == 0);
         nextUsersButton.setDisable(userPage >= totalPages - 1);
@@ -212,6 +223,7 @@ public class MainController implements Observer<EntityChangeEvent> {
      * Loads everything that depends on the current user.
      */
     private void loadCurrentUser() {
+        // daca nu e selectat nimeni, golesc si dezactivez
         boolean none = currentUser == null;
         updateButton.setDisable(none);
         deleteButton.setDisable(none);
@@ -223,6 +235,7 @@ public class MainController implements Observer<EntityChangeEvent> {
             requests.clear();
         } else {
             receivers.setAll(userService.findAll().stream().filter(u -> !u.equals(currentUser)).toList());
+            // cererile primite vin cu expeditorul
             requests.setAll(requestService.getReceivedRequests(currentUser.getID()));
         }
         loadFriends();
@@ -256,22 +269,24 @@ public class MainController implements Observer<EntityChangeEvent> {
      * Accept / Reject are active only for a selected PENDING request.
      */
     private void updateAnswerButtons() {
+        // se poate raspunde doar la cereri PENDING
         ReceivedRequest selected = requestTable.getSelectionModel().getSelectedItem();
-        boolean disabled = selected == null || selected.cerere().getStatus() != StatusCerere.PENDING;
+        boolean disabled = selected == null || selected.cerere().getStatus() != FriendRequestStatus.PENDING;
         approveButton.setDisable(disabled);
         rejectButton.setDisable(disabled);
     }
 
     @FXML
     private void onPreviousUsers() {
+        // schimb pagina si reincarc
         userPage--;
-        run(this::reload);
+        run(this::loadUsers);
     }
 
     @FXML
     private void onNextUsers() {
         userPage++;
-        run(this::reload);
+        run(this::loadUsers);
     }
 
     @FXML
@@ -299,6 +314,7 @@ public class MainController implements Observer<EntityChangeEvent> {
     @FXML
     private void onDeleteUser() {
         User user = currentUser;
+        // confirmare, apoi sterge service-ul
         if (user != null && MessageAlert.confirm(stage(), "Delete " + fullName(user) + "?")) {
             run(() -> userService.removeUser(user.getID()));
         }
@@ -306,6 +322,7 @@ public class MainController implements Observer<EntityChangeEvent> {
 
     @FXML
     private void onSendRequest() {
+        // regulile sunt verificate in service
         User receiver = receiverBox.getValue();
         User sender = currentUser;
         if (sender != null && receiver != null && run(() -> requestService.sendRequest(sender.getID(), receiver.getID()))) {
@@ -318,6 +335,7 @@ public class MainController implements Observer<EntityChangeEvent> {
     private void onApprove() {
         ReceivedRequest selected = requestTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
+            // service-ul salveaza si prietenia
             run(() -> requestService.approve(selected.cerere().getID(), currentUser.getID()));
         }
     }
@@ -349,6 +367,7 @@ public class MainController implements Observer<EntityChangeEvent> {
         }
     }
 
+    // exceptiile devin mesaj pe ecran
     private boolean run(Runnable action) {
         return ErrorHandling.run(stage(), action);
     }
