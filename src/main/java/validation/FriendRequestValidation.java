@@ -1,10 +1,10 @@
 package validation;
 
-import domain.CererePrietenie;
+import domain.FriendRequest;
 import exceptions.ValidationException;
 
 /** Validates the data of a friend request. */
-public class CererePrietenieValidation implements Validation<CererePrietenie> {
+public class FriendRequestValidation implements Validation<FriendRequest> {
 
     /**
      * Checks the rules one by one and stops at the first error.
@@ -13,7 +13,7 @@ public class CererePrietenieValidation implements Validation<CererePrietenie> {
      * @throws ValidationException if a field is missing or the sender is also the receiver
      */
     @Override
-    public void validate(CererePrietenie cerere) {
+    public void validate(FriendRequest cerere) {
         if (cerere == null)
             throw new ValidationException("The friend request cannot be null.");
         if (cerere.getFrom() == null || cerere.getTo() == null)
