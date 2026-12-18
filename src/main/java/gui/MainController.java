@@ -19,10 +19,7 @@ import javafx.scene.control.TableView;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
-import service.FriendRequestService;
-import service.FriendshipService;
-import service.ReceivedRequest;
-import service.UserService;
+import service.*;
 import util.paging.Page;
 import utils.events.EntityChangeEvent;
 import utils.observer.Observer;
@@ -54,6 +51,8 @@ public class MainController implements Observer<EntityChangeEvent> {
     private User currentUser;       // utilizatorul selectat in tabel
     private boolean reloading;      // ignor evenimentele de selectie produse de reincarcare
 
+    private ReportService reportService;
+
     // creat din FXML, numele trebuie sa fie ca fx:id
     @FXML
     private TableView<User> userTable;
@@ -73,6 +72,10 @@ public class MainController implements Observer<EntityChangeEvent> {
     private Button updateButton;
     @FXML
     private Button deleteButton;
+    @FXML
+    private Button reportsButton;
+
+
 
     @FXML
     private Label currentUserLabel;
@@ -136,7 +139,7 @@ public class MainController implements Observer<EntityChangeEvent> {
 
             @Override
             public User fromString(String text) {
-                return null; // combo-ul nu este editabil
+                return null;
             }
         });
 
@@ -177,6 +180,15 @@ public class MainController implements Observer<EntityChangeEvent> {
         friendshipService.addObserver(this);
         requestService.addObserver(this);
         run(this::loadUsers);
+    }
+
+    /**
+     * Receives the service used by the Reports window.
+     *
+     * @param reportService the report service
+     */
+    public void setReportService(ReportService reportService) {
+        this.reportService = reportService;
     }
 
     /**
@@ -227,6 +239,7 @@ public class MainController implements Observer<EntityChangeEvent> {
         boolean none = currentUser == null;
         updateButton.setDisable(none);
         deleteButton.setDisable(none);
+        reportsButton.setDisable(none);
         receiverBox.setDisable(none);
         receiverBox.setValue(null);
         currentUserLabel.setText(none ? "Select a user in the table" : "Current user: " + fullName(currentUser));
@@ -345,6 +358,31 @@ public class MainController implements Observer<EntityChangeEvent> {
         ReceivedRequest selected = requestTable.getSelectionModel().getSelectedItem();
         if (selected != null) {
             run(() -> requestService.reject(selected.cerere().getID(), currentUser.getID()));
+        }
+    }
+
+    @FXML
+    private void onReports() {
+        // fereastra Rapoarte pentru utilizatorul curent
+        run(() -> openReportsWindow(currentUser));
+    }
+
+    /**
+     * Opens the Reports window for a user.
+     */
+    private void openReportsWindow(User user) {
+        try {
+            FXMLLoader loader = new FXMLLoader(MainController.class.getResource("/views/reports-view.fxml"));
+            Stage window = new Stage();
+            window.setScene(new Scene(loader.load()));
+            window.setTitle("Reports");
+            window.initModality(Modality.WINDOW_MODAL);
+            window.initOwner(stage());
+            ReportsController controller = loader.getController();
+            controller.setData(reportService, user, window);
+            window.show();
+        } catch (IOException e) {
+            throw new RepositoryException("Cannot open the reports window: " + e.getMessage(), e);
         }
     }
 

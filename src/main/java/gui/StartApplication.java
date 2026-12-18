@@ -13,6 +13,7 @@ import repository.Repository;
 import repository.RepositoryFactory;
 import service.FriendRequestService;
 import service.FriendshipService;
+import service.ReportService;
 import service.UserService;
 import validation.FriendRequestValidation;
 import validation.FriendshipValidation;
@@ -58,6 +59,10 @@ public class StartApplication extends Application {
             FriendRequestService requestService =
                     new FriendRequestService(requestRepository, userRepository, friendshipService);
 
+            // service-ul de rapoarte citeste datele din toate cele trei repository-uri, fara sa le modifice
+            ReportService reportService =
+                    new ReportService(userRepository, friendshipRepository, requestRepository);
+
             // fereastra se construieste din FXML
             FXMLLoader loader = new FXMLLoader(StartApplication.class.getResource("/views/main-view.fxml"));
             stage.setScene(new Scene(loader.load()));
@@ -66,6 +71,9 @@ public class StartApplication extends Application {
             MainController controller = loader.getController();
             controller.setPageSize(factory.getPageSize());
             controller.setServices(userService, friendshipService, requestService);
+
+            // si service-ul de rapoarte, folosit de butonul Reports
+            controller.setReportService(reportService);
 
             stage.setTitle("Social Network");
             stage.show();

@@ -10,6 +10,22 @@ repositories {
 
 dependencies {
     implementation 'org.postgresql:postgresql:42.7.7'
+
+    // JUnit 5: ofera @Test, assertThrows, assertEquals
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+
+    // Mockito: ofera @Mock, when, verify
+    testImplementation 'org.mockito:mockito-core:5.11.0'
+
+    // motorul care porneste testele la ./gradlew test
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// testele sunt scrise cu JUnit 5, iar JDK ul e mai nou decat stie Mockito
+test {
+    useJUnitPlatform()
+    jvmArgs '-Dnet.bytebuddy.experimental=true',     // lasa ByteBuddy sa lucreze pe un Java mai nou
+            '-XX:+EnableDynamicAgentLoading'         // permite lui Mockito sa se ataseze la JVM
 }
 
 javafx {

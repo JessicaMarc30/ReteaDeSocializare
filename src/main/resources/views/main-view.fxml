@@ -32,6 +32,7 @@
             <Button text="Add" onAction="#onAddUser"/>
             <Button fx:id="updateButton" text="Update" onAction="#onUpdateUser"/>
             <Button fx:id="deleteButton" text="Delete" onAction="#onDeleteUser"/>
+            <Button fx:id="reportsButton" text="Reports" disable="true" onAction="#onReports"/>   <!-- linia noua butonul de reports-->
         </HBox>
     </VBox>
 
