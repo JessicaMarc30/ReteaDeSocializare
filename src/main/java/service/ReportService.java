@@ -102,10 +102,10 @@ public class ReportService {
 
         Map<Integer, Long> friendCounts = friendshipRepository.findAll().stream()
                 .flatMap(f -> Stream.of(f.getUser1Id(), f.getUser2Id()))
-                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
+                .collect(Collectors.groupingBy(id -> id, Collectors.counting())); // grupez dupa id: de cate ori apare = cati prieteni are
 
         return userRepository.findAll().stream()
-                .map(u -> new UserStat(u, friendCounts.getOrDefault(u.getID(), 0L)))
+                .map(u -> new UserStat(u, friendCounts.getOrDefault(u.getID(), 0L))) // transform fiecare utilizator intr-un UserStat,
                 .sorted(Comparator.comparingLong(UserStat::friendCount).reversed()
                         .thenComparing(s -> s.user().getFirstName())
                         .thenComparing(s -> s.user().getLastName()))
@@ -128,7 +128,7 @@ public class ReportService {
                         Map.entry(f.getUser1Id(), f.getUser2Id()),
                         Map.entry(f.getUser2Id(), f.getUser1Id())))
                 .collect(Collectors.groupingBy(Map.Entry::getKey,                 // grupez perechile dupa utilizator
-                        Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));  // din fiecare pereche pastrez prietenul, intr o mutime
+                        Collectors.mapping(Map.Entry::getValue, Collectors.toSet())));  // din fiecare pereche pastrez prietenul, intr o mutime 1={2,3} 2={1,4,5} 3={1,4,6} 4={2,3} 5={2} 6={3}
 
         // prietenii utilizatorului curent, sau o mutime goala daca nu are niciunul
         Set<Integer> myFriends = friendsOf.getOrDefault(userId, Set.of());
@@ -136,8 +136,8 @@ public class ReportService {
         // pentru fiecare candidat la sugestie, cati prieteni comuni are cu utilizatorul curent
         Map<Integer, Long> commonFriends = myFriends.stream()
                 .flatMap(friendId -> friendsOf.getOrDefault(friendId, Set.of()).stream())   // prietenii prietenilor mei, toti la un loc
-                .filter(id -> !id.equals(userId) && !myFriends.contains(id))                // scot utilizatorul insusi si pe cei care ii sunt deja prieteni
-                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));           // numarul de aparitii = numarul de prieteni comuni
+                .filter(id -> !id.equals(userId) && !myFriends.contains(id))
+                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));           // numarul de aparitii = numarul de prieteni comuni 4=2, 5=1, 6=1
 
         // transform candidatii in sugestii si ordonez dupa numarul de prieteni comuni
         return commonFriends.entrySet().stream()
@@ -161,7 +161,7 @@ public class ReportService {
     public Statistics getStatistics(Integer userId) {
         // numar cererile utilizatorului pe status, trimise sau primite
         Map<FriendRequestStatus, Long> requestCounts = requestRepository.findAll().stream()
-                .filter(r -> r.getFrom().equals(userId) || r.getTo().equals(userId))   // el e expeditorul sau destinatarul
+                .filter(r -> r.getFrom().equals(userId) || r.getTo().equals(userId))    // filtrez dupa id utilizator: cererile trimise sau primite de el
                 .collect(Collectors.groupingBy(FriendRequest::getStatus, Collectors.counting()));   // grupez dupa status si numar
 
         // fac o lista cu toate cele 3 statusuri, cu 0 acolo unde nu exista cereri
